@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Robot Dream Island - a tiny 3D game</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <!-- The 3D picture (canvas) is put inside this box by game.js -->
+    <div id="game"></div>
+
+    <!-- ==========================================================
+         [ CUSTOMIZE ] The words and panels you see on the screen.
+         Change the title, the hints, or the winning message here.
+         ========================================================== -->
+
+    <!-- [ CUSTOMIZE ] The game title. It shows only during the start /
+         intro, then fades out so it never covers the flight HUD. -->
+    <div class="card title-card" id="title-card">
+      <p class="eyebrow">A futuristic 3D adventure</p>
+      <h1>Ms.Mia's Robot Dream Island</h1>
+    </div>
+
+    <div class="hud">
+      <div class="card score-card">
+        <span class="coin-dot" aria-hidden="true"></span>
+        <span>Crystals: <strong id="score">0</strong> / <strong id="total">0</strong></span>
+        <span class="energy-chip">⚡ <strong id="energy">0</strong> energy</span>
+      </div>
+    </div>
+
+    <!-- [ CUSTOMIZE ] The welcome / mission briefing panel. It appears at the
+         start of the game, explains the mission, and shows the controls. -->
+    <div id="welcome-panel" class="welcome-panel">
+      <div class="welcome-card">
+        <p class="eyebrow">ROBOT DREAM NETWORK</p>
+        <h2>Welcome, explorer!</h2>
+        <p class="welcome-text" id="welcome-text">
+          The energy network across our floating islands has stopped working.
+          Collect energy, open treasure chests, and restore the energy system!
+        </p>
+        <div class="welcome-controls">
+          <p><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> move</p>
+          <p><kbd>E</kbd> interact &nbsp;·&nbsp; <kbd>WASD</kbd>/<kbd>Space</kbd> fly</p>
+          <p><kbd>O</kbd> objectives &nbsp;·&nbsp; <kbd>H</kbd> flight help</p>
+        </div>
+        <button id="welcome-start" type="button">Begin mission ▸</button>
+      </div>
+    </div>
+
+    <!-- [ CUSTOMIZE ] The mission panel (top-right, below the score card).
+         It shows the current mission, objective, energy, island and progress.
+         It updates automatically as you complete objectives. -->
+    <div id="mission-panel" class="mission-panel card">
+      <p class="mission-title">MISSION</p>
+      <p class="mission-objective" id="mission-objective">...</p>
+      <div class="mission-stats">
+        <span class="mission-stat">⚡ <strong id="mission-energy">0</strong> energy</span>
+        <span class="mission-stat">◈ <span id="mission-island">Robot Island</span></span>
+      </div>
+      <div class="mission-progress">
+        <div class="mission-progress-bar" id="mission-progress-bar"></div>
+      </div>
+      <p class="mission-progress-label" id="mission-progress-label">Objective 1 / 7</p>
+    </div>
+
+    <!-- A compact success notification shown when an objective is completed.
+         It appears near the top, is non-blocking, and fades out on its own. -->
+    <div id="objective-toast" class="objective-toast hidden">
+      <span class="objective-toast-icon" aria-hidden="true">✓</span>
+      <span class="objective-toast-body">
+        <span class="objective-toast-label">OBJECTIVE COMPLETE</span>
+        <span class="objective-toast-name" id="objective-toast-name">Objective complete</span>
+        <span class="objective-toast-reward hidden" id="objective-toast-reward"></span>
+      </span>
+    </div>
+
+    <!-- [ CUSTOMIZE ] The collapsible objectives panel. It starts collapsed
+         as a small "OBJECTIVES" header in the bottom-left corner; click or
+         press O to expand it and read the instructions. -->
+    <div id="objectives-panel" class="objectives-panel">
+      <button id="objectives-toggle" class="objectives-toggle" type="button" aria-expanded="false">
+        <span class="objectives-label">OBJECTIVES</span>
+        <span class="objectives-arrow" aria-hidden="true">▸</span>
+      </button>
+      <div id="objectives-body" class="objectives-body hidden">
+        <p><strong>Mission:</strong> restore the energy network.</p>
+        <p><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> walk around the island</p>
+        <p>Touch glowing crystals to collect energy.</p>
+        <p>Press <kbd>E</kbd> to open chests, talk, and fly.</p>
+        <p>Fly between islands, or step through a portal.</p>
+        <p>Energy Island unlocks at 50 energy.</p>
+      </div>
+    </div>
+
+    <!-- [ CUSTOMIZE ] The interaction prompt. It is hidden until you stand
+         close to something you can interact with, then it says "Press E". -->
+    <div id="interact-prompt" class="interact-prompt hidden">
+      <span class="interact-key">E</span> <span id="interact-label">interact</span>
+    </div>
+
+    <!-- The reward toast that pops up when you open a chest. -->
+    <div id="reward-toast" class="reward-toast hidden"></div>
+
+    <!-- The island name banner shown after you travel through a portal. -->
+    <div id="island-banner" class="island-banner">Robot Island</div>
+
+    <!-- [ CUSTOMIZE ] The compact flight HUD. It sits in the top-left corner
+         while flying, out of the way of the vehicle and islands. It shows
+         only the essentials: status, speed, and current island. -->
+    <div id="flight-panel" class="flight-panel hidden">
+      <div class="flight-status-row">
+        <span class="flight-status" id="flight-status">GROUNDED</span>
+        <span class="flight-speed"><strong id="flight-speed">0</strong><span class="flight-unit">u/s</span></span>
+      </div>
+      <div class="flight-island" id="flight-island">Robot Island</div>
+    </div>
+
+    <!-- [ CUSTOMIZE ] The flight control hint bar. It appears at the bottom
+         centre when you enter the hovercraft, fades out after 5 seconds, and
+         can be toggled any time with H. -->
+    <div id="control-hint" class="control-hint hidden">
+      <span><kbd>W</kbd>/<kbd>S</kbd> Fly</span>
+      <span><kbd>A</kbd>/<kbd>D</kbd> Turn</span>
+      <span><kbd>Space</kbd> Ascend</span>
+      <span><kbd>Shift</kbd> Descend</span>
+      <span><kbd>E</kbd> Land / Exit</span>
+    </div>
+
+    <!-- A temporary E — LAND hint shown near a landing pad. -->
+    <div id="land-hint" class="land-hint hidden">
+      <span class="interact-key">E</span> — LAND
+    </div>
+
+    <!-- A warning shown when you fly too far away from all the islands. -->
+    <div id="boundary-warning" class="boundary-warning hidden">
+      ⚠ You are leaving the known world! Turn back.
+    </div>
+
+    <!-- The automatic landing indicator. It appears when the hovercraft is
+         over a landing pad and slow/low enough to land: "LANDING AVAILABLE".
+         Press E to start the automatic landing sequence. -->
+    <div id="landing-indicator" class="landing-indicator hidden">
+      <span class="landing-dot" aria-hidden="true"></span>
+      <span id="landing-indicator-text">LANDING AVAILABLE</span>
+    </div>
+
+    <!-- [ CUSTOMIZE ] The dialogue panel. It is hidden until you talk to
+         a robot NPC, then it shows the robot's name and message. -->
+    <div id="dialogue-panel" class="dialogue-panel hidden">
+      <div class="dialogue-card">
+        <p class="dialogue-name" id="dialogue-name">Robot</p>
+        <p class="dialogue-text" id="dialogue-text">...</p>
+        <button id="dialogue-close" type="button">Close</button>
+      </div>
+    </div>
+
+    <!-- [ CUSTOMIZE ] The data terminal panel. Press E on the console to
+         open it, then read fun robot facts and press "Next" for more. -->
+    <div id="terminal-panel" class="terminal-panel hidden">
+      <div class="terminal-card">
+        <p class="terminal-title" id="terminal-title">DATA TERMINAL</p>
+        <p class="terminal-text" id="terminal-text">...</p>
+        <div class="terminal-actions">
+          <button id="terminal-next" type="button">Next ▸</button>
+          <button id="terminal-close" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- The mission-complete screen. It appears once after the final objective,
+         with a subtle animated glow and two choices: play again or explore. -->
+    <div id="win" class="win hidden">
+      <div class="win-glow" aria-hidden="true"></div>
+      <div class="card win-card">
+        <p class="eyebrow">ROBOT DREAM NETWORK</p>
+        <h2 class="win-title">MISSION COMPLETE</h2>
+        <p class="win-sub">You restored the Robot Dream network!</p>
+        <p class="win-detail">Every island is powered and the reactor hums with new energy.</p>
+        <div class="win-actions">
+          <button id="restart" type="button">Play again</button>
+          <button id="free-explore" class="free-explore-btn" type="button">Free explore</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==========================================================
+         [ PERSONAL MEMORY JOURNAL ]
+         A small collectible side-system, separate from the 7-objective
+         mission. A "MY STORY" button opens a journal of personal facts
+         about the creator that the player discovers while exploring.
+         ========================================================== -->
+
+    <!-- The "MY STORY" button. Sits in the bottom-right corner, out of the
+         way of the flight HUD (top-left), energy/mission HUD (top-right) and
+         the OBJECTIVES toggle (bottom-left). -->
+    <div id="personal-journal-button" class="personal-journal-button">
+      <span class="personal-journal-button-icon" aria-hidden="true">◈</span>
+      <span class="personal-journal-button-label">MY STORY</span>
+      <span class="personal-journal-button-count" id="personal-journal-count">0 / 6</span>
+    </div>
+
+    <!-- The journal panel (a modal overlay). It is hidden until the player
+         clicks "MY STORY" (or presses M). Opening it pauses gameplay through
+         controlMode(), exactly like the data terminal. -->
+    <div id="personal-journal-panel" class="personal-journal-panel hidden">
+      <div class="personal-journal-card">
+        <p class="eyebrow">PERSONAL MEMORY JOURNAL</p>
+        <h2 class="personal-journal-title">The Creator's Story</h2>
+        <p class="personal-journal-sub">
+          Discovered <strong id="personal-journal-count-label">0</strong> / 6 memories
+        </p>
+        <!-- Each fact slot is rendered here by game.js. -->
+        <div id="personal-journal-slots" class="personal-journal-slots"></div>
+        <!-- A warm closing message, revealed only once all six memories are
+             discovered. game.js fills and shows it when the journal is 6/6. -->
+        <div id="personal-journal-final" class="personal-journal-final hidden">
+          <p class="personal-journal-final-line">You explored my world. Now you know a little more about me.</p>
+          <p class="personal-journal-final-note">A blue-loving, robot-loving night owl who happens to be a cat person, moves around a lot, and is definitely not a music star.</p>
+        </div>
+        <div class="personal-journal-actions">
+          <button id="personal-journal-close" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- A compact, non-blocking "memory discovered" notification. It reuses
+         the same visual language as the objective toast but is fully separate
+         (its own element and its own timer). -->
+    <div id="personal-discovery-toast" class="personal-discovery-toast hidden">
+      <span class="personal-discovery-toast-icon" aria-hidden="true">✦</span>
+      <span class="personal-discovery-toast-body">
+        <span class="personal-discovery-toast-label" id="personal-discovery-toast-label">MEMORY DISCOVERED</span>
+        <span class="personal-discovery-toast-name" id="personal-discovery-toast-name">Memory</span>
+      </span>
+    </div>
+
+    <!-- Three.js is just a library of 3D shapes. It lives in the lib folder,
+         so this game works even with no internet. -->
+    <script src="lib/three.min.js"></script>
+
+    <!-- GLTFLoader reads .glb files (the format Blender exports).
+         The custom models themselves live in the /models/ folder. -->
+    <script src="lib/GLTFLoader.js"></script>
+    <script src="models/model-library.js"></script>
+
+    <script src="game.js"></script>
+  </body>
+</html>

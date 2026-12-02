@@ -1,0 +1,1164 @@
+/* =============================================================
+   [ CUSTOMIZE ] LOOK OF THE PAGE
+   Colours, fonts and the little cards on top of the 3D world.
+   Try changing the colours below!
+   ============================================================= */
+:root {
+  --card-bg: #0e1628;          /* dark navy card */
+  --card-border: #1d3550;
+  --ink: #d9e7ff;              /* light text */
+  --soft-ink: #8fa8c9;
+  --cyan: #00e5ff;
+  --purple: #9b5cff;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --glow: 0 0 18px rgba(0, 229, 255, 0.55);
+  --font: "Trebuchet MS", Verdana, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;               /* no scrollbars while playing */
+  font-family: var(--font);
+  color: var(--ink);
+  background: #050a18;           /* shows for a split second before 3D loads */
+}
+
+/* [ GAME CODE ] The 3D canvas fills the whole window. */
+#game { position: fixed; inset: 0; }
+#game canvas { display: block; width: 100%; height: 100%; }
+
+/* A general "hide this element" helper used by all the panels. */
+.hidden { display: none !important; }
+
+/* ---------- The dark neon cards ---------- */
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  padding: 14px 20px;
+  box-shadow: var(--shadow);
+}
+
+.hud {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  pointer-events: none;          /* clicks pass through to the 3D world */
+}
+
+/* The game title. It fades out after the game starts so it never covers
+   the flight HUD (which also sits top-left). */
+.title-card {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 12;
+  transition: opacity 0.8s ease;
+}
+
+.title-card.faded {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.eyebrow {
+  margin: 0 0 2px;
+  font-size: 12px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+h1 { margin: 0; font-size: 28px; line-height: 1.1; text-shadow: var(--glow); }
+h2 { margin: 0 0 8px; font-size: 26px; }
+
+.score-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+  white-space: nowrap;
+}
+
+.score-card strong { font-size: 23px; color: var(--cyan); }
+
+.energy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: #0d2740;
+  border: 1px solid var(--purple);
+  color: var(--purple);
+  font-size: 16px;
+}
+
+.energy-chip strong { font-size: 19px; color: #c8a6ff; }
+
+/* ---------- The reward toast (pops up when you open a chest) ---------- */
+.reward-toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.8);
+  padding: 14px 26px;
+  border-radius: 14px;
+  background: rgba(8, 14, 30, 0.92);
+  border: 1px solid var(--cyan);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: bold;
+  box-shadow: var(--glow);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.reward-toast.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* ---------- The island name banner (shown after travelling) ---------- */
+.island-banner {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 18px 38px;
+  border-radius: 14px;
+  background: rgba(8, 14, 30, 0.9);
+  border: 1px solid var(--purple);
+  color: var(--cyan);
+  font-size: 32px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  box-shadow: var(--glow);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.island-banner.show {
+  opacity: 1;
+}
+
+.coin-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--cyan);
+  border: 3px solid #7ceeff;
+  box-shadow: var(--glow);
+  display: inline-block;
+}
+
+/* ---------- The collapsible objectives panel (bottom-left) ---------- */
+.objectives-panel {
+  position: fixed;
+  bottom: 14px;
+  left: 14px;
+  z-index: 13;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.objectives-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: rgba(8, 14, 30, 0.78);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: border-color 0.2s ease;
+}
+
+.objectives-toggle:hover {
+  border-color: var(--cyan);
+}
+
+.objectives-arrow {
+  display: inline-block;
+  color: var(--cyan);
+  font-size: 13px;
+  transition: transform 0.2s ease;
+}
+
+.objectives-panel.open .objectives-arrow {
+  transform: rotate(90deg);
+}
+
+.objectives-body {
+  max-width: 260px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(8, 14, 30, 0.78);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--soft-ink);
+  pointer-events: none;
+}
+
+.objectives-body p { margin: 3px 0; }
+
+.objectives-body kbd { font-size: 11px; min-width: 20px; }
+
+.objectives-body.hidden { display: none; }
+
+kbd {
+  display: inline-block;
+  min-width: 24px;
+  text-align: center;
+  padding: 2px 6px;
+  margin: 0 1px;
+  border: 2px solid #2a3d5c;
+  border-bottom-width: 4px;
+  border-radius: 7px;
+  background: #16233c;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+/* ---------- The "Press E to interact" prompt ---------- */
+.interact-prompt {
+  position: fixed;
+  bottom: 50%;
+  left: 50%;
+  transform: translate(-50%, 150%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: rgba(8, 14, 30, 0.85);
+  border: 1px solid var(--cyan);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: bold;
+  box-shadow: var(--glow);
+  pointer-events: none;          /* does not block the 3D world */
+  white-space: nowrap;
+}
+
+.interact-key {
+  display: inline-block;
+  min-width: 28px;
+  text-align: center;
+  padding: 2px 8px;
+  border: 2px solid var(--cyan);
+  border-bottom-width: 4px;
+  border-radius: 8px;
+  background: #0d2740;
+  color: var(--cyan);
+  font-size: 17px;
+  font-weight: bold;
+}
+
+/* ---------- The NPC dialogue panel ---------- */
+.dialogue-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 90px;
+  transform: translateX(-50%);
+  z-index: 20;
+  pointer-events: none;          /* the card itself lets clicks through... */
+}
+
+.dialogue-card {
+  pointer-events: auto;          /* ...but the card catches its own clicks */
+  min-width: 300px;
+  max-width: 480px;
+  padding: 18px 24px;
+  border-radius: 16px;
+  background: rgba(8, 14, 30, 0.9);
+  border: 1px solid var(--cyan);
+  box-shadow: var(--glow), var(--shadow);
+  text-align: center;
+}
+
+.dialogue-name {
+  margin: 0 0 6px;
+  font-size: 15px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--purple);
+}
+
+.dialogue-text {
+  margin: 0 0 14px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.dialogue-card button {
+  margin-top: 2px;
+}
+
+/* ---------- The data terminal panel (press E on the console) ---------- */
+.terminal-panel {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 21;
+  pointer-events: none;
+}
+
+.terminal-card {
+  pointer-events: auto;
+  min-width: 320px;
+  max-width: 460px;
+  padding: 20px 26px;
+  border-radius: 16px;
+  background: rgba(8, 14, 30, 0.94);
+  border: 1px solid var(--cyan);
+  box-shadow: var(--glow), var(--shadow);
+  text-align: center;
+  animation: terminal-pop 0.22s ease;
+}
+
+/* A little "boot up" pop when the panel appears. */
+@keyframes terminal-pop {
+  from { transform: scale(0.85); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+.terminal-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--cyan);
+  font-family: "Courier New", monospace;
+}
+
+.terminal-text {
+  margin: 0 0 16px;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--ink);
+  min-height: 52px;
+  white-space: pre-line;   /* lets multi-line records (e.g. AUDIO ARCHIVE) wrap */
+}
+
+/* A blinking cursor after the text, like a real computer screen. */
+.terminal-text::after {
+  content: "_";
+  color: var(--cyan);
+  animation: blink 0.9s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to { visibility: hidden; }
+}
+
+.terminal-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.terminal-actions button {
+  margin-top: 0;
+  padding: 10px 20px;
+  font-size: 16px;
+}
+
+/* The "Next" button is a softer, outlined style so Close stands out. */
+#terminal-next {
+  background: transparent;
+  color: var(--cyan);
+  border: 1px solid var(--cyan);
+  box-shadow: none;
+}
+
+#terminal-next:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* ---------- The compact flight HUD (top-left corner) ---------- */
+.flight-panel {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  width: 210px;
+  max-width: calc(100vw - 28px);
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(8, 14, 30, 0.72);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  text-align: left;
+}
+
+.flight-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+
+.flight-status {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #0d2740;
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+}
+
+.flight-status.landing { color: var(--purple); border-color: var(--purple); }
+
+.flight-speed {
+  font-size: 13px;
+  color: var(--soft-ink);
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.flight-speed strong {
+  color: var(--cyan);
+  font-size: 18px;
+}
+
+.flight-unit { font-size: 10px; color: var(--soft-ink); }
+
+.flight-island {
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- The flight control hint bar (bottom centre) ---------- */
+.control-hint {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: rgba(8, 14, 30, 0.78);
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  font-size: 13px;
+  color: var(--soft-ink);
+  white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  z-index: 14;
+  transition: opacity 0.6s ease;
+}
+
+.control-hint.fading { opacity: 0; }
+
+.control-hint kbd {
+  font-size: 11px;
+  min-width: 20px;
+}
+
+/* ---------- The temporary "E — LAND" hint near a landing pad ---------- */
+.land-hint {
+  position: fixed;
+  bottom: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(0, 20, 30, 0.88);
+  border: 1px solid var(--cyan);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: bold;
+  box-shadow: var(--glow), var(--shadow);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 15;
+}
+
+.land-hint .interact-key {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--cyan);
+  color: #041018;
+  font-weight: bold;
+  margin-right: 4px;
+}
+
+/* ---------- The "leaving the world" warning ---------- */
+.boundary-warning {
+  position: fixed;
+  top: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 24px;
+  border-radius: 12px;
+  background: rgba(60, 16, 16, 0.9);
+  border: 1px solid #ff5c5c;
+  color: #ffb3b3;
+  font-size: 18px;
+  font-weight: bold;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 15;
+}
+
+/* ---------- The automatic landing indicator ---------- */
+.landing-indicator {
+  position: fixed;
+  bottom: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 26px;
+  border-radius: 999px;
+  background: rgba(0, 20, 30, 0.92);
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+  font-size: 18px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  box-shadow: var(--glow), var(--shadow);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 15;
+  animation: landing-pop 0.25s ease-out;
+}
+
+.landing-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 10px var(--cyan);
+  animation: landing-blink 1s infinite;
+}
+
+@keyframes landing-pop {
+  from { transform: translateX(-50%) scale(0.7); opacity: 0; }
+  to   { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+@keyframes landing-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+/* ---------- The mission-complete screen ---------- */
+.win {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 8, 18, 0.6);
+  overflow: hidden;
+}
+/* A soft animated glow behind the card, so the screen feels alive without
+   heavy animation. */
+.win-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(0, 229, 255, 0.16), transparent 55%),
+    radial-gradient(circle at 30% 70%, rgba(155, 92, 255, 0.12), transparent 50%);
+  animation: win-glow-pulse 3s ease-in-out infinite;
+}
+
+@keyframes win-glow-pulse {
+  0%, 100% { opacity: 0.7; }
+  50%      { opacity: 1; }
+}
+
+.win-card {
+  position: relative;
+  text-align: center;
+  padding: 30px 40px;
+  max-width: min(480px, calc(100vw - 40px));
+  animation: welcome-pop 0.35s ease;
+}
+
+.win-card .eyebrow { margin-bottom: 6px; }
+
+.win-title {
+  color: var(--cyan);
+  text-shadow: var(--glow);
+}
+
+.win-sub {
+  margin: 0 0 6px;
+  font-size: 19px;
+  font-weight: bold;
+  color: var(--ink);
+}
+
+.win-detail {
+  margin: 0 0 6px;
+  font-size: 15px;
+  color: var(--soft-ink);
+  line-height: 1.5;
+}
+
+.win-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.win-actions button { width: 100%; margin-top: 0; }
+
+/* The "Free explore" button is a softer outlined style so "Play again"
+   stands out as the primary action. */
+.free-explore-btn {
+  background: transparent;
+  color: var(--cyan);
+  border: 1px solid var(--cyan);
+  box-shadow: none;
+}
+
+.free-explore-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* ---------- The welcome / mission briefing panel ---------- */
+.welcome-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 8, 18, 0.6);
+  transition: opacity 0.5s ease;
+}
+
+.welcome-panel.fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.welcome-card {
+  min-width: 320px;
+  max-width: 520px;
+  padding: 26px 30px;
+  border-radius: 18px;
+  background: rgba(8, 14, 30, 0.94);
+  border: 1px solid var(--cyan);
+  box-shadow: var(--glow), var(--shadow);
+  text-align: center;
+  animation: welcome-pop 0.35s ease;
+}
+
+@keyframes welcome-pop {
+  from { transform: scale(0.9); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+.welcome-card .eyebrow { margin-bottom: 6px; }
+
+.welcome-text {
+  margin: 4px 0 16px;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.welcome-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  margin-bottom: 18px;
+  font-size: 14px;
+  color: var(--soft-ink);
+}
+
+.welcome-controls p { margin: 0; }
+
+.welcome-controls kbd { font-size: 12px; min-width: 20px; }
+
+/* ---------- The mission panel (top-right, under the score card) ---------- */
+.mission-panel {
+  position: fixed;
+  top: 84px;
+  right: 14px;
+  z-index: 11;
+  width: 240px;
+  max-width: calc(100vw - 28px);
+  padding: 12px 14px;
+  pointer-events: none;
+  text-align: left;
+}
+
+.mission-title {
+  margin: 0 0 6px;
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.mission-objective {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: bold;
+  color: var(--ink);
+}
+
+.mission-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+}
+
+.mission-stat {
+  font-size: 13px;
+  color: var(--soft-ink);
+}
+
+.mission-stat strong { color: var(--cyan); }
+
+.mission-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: #16233c;
+  overflow: hidden;
+}
+
+.mission-progress-bar {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--cyan), var(--purple));
+  box-shadow: var(--glow);
+  transition: width 0.5s ease;
+}
+
+.mission-progress-label {
+  margin: 6px 0 0;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--soft-ink);
+}
+
+/* ---------- The objective-complete notification (compact, non-blocking) ---------- */
+.objective-toast {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgba(8, 26, 20, 0.9);
+  border: 1px solid rgba(45, 255, 160, 0.6);
+  color: #c8ffdd;
+  box-shadow: 0 0 18px rgba(45, 255, 160, 0.35);
+  pointer-events: none;
+  max-width: min(420px, calc(100vw - 40px));
+  opacity: 0;
+}
+
+/* The two-part animation: fade in + rise on show, fade out on hide. */
+.objective-toast.showing {
+  animation: objective-in 0.35s ease forwards;
+}
+
+.objective-toast.leaving {
+  animation: objective-out 0.45s ease forwards;
+}
+
+@keyframes objective-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(10px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+@keyframes objective-out {
+  from { opacity: 1; transform: translateX(-50%) translateY(0); }
+  to   { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+}
+
+.objective-toast-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #2dffa0;
+  color: #06201a;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.objective-toast-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.objective-toast-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #2dffa0;
+}
+
+.objective-toast-name {
+  font-size: 15px;
+  font-weight: bold;
+  color: #eafff2;
+}
+
+.objective-toast-reward {
+  font-size: 12px;
+  color: var(--cyan);
+}
+
+/* The win overlay's mission-complete emphasis. */
+.win .card { border-color: var(--cyan); }
+
+/* =============================================================
+   PERSONAL MEMORY JOURNAL (Phase 1 — Meet the Creator)
+   A small collectible side-system, visually consistent with the
+   blue holographic UI but kept fully separate from the mission.
+   All classes/ids are prefixed with "personal-" to avoid clashes.
+   ============================================================= */
+
+/* The "MY STORY" button — bottom-right corner (the bottom-left is taken by
+   the OBJECTIVES toggle, top-left by the flight HUD, top-right by the energy
+   and mission HUD). This keeps it out of every existing HUD element. */
+.personal-journal-button {
+  position: fixed;
+  bottom: 14px;
+  right: 14px;
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: rgba(8, 14, 30, 0.78);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.personal-journal-button:hover {
+  border-color: var(--cyan);
+  box-shadow: var(--glow);
+}
+
+.personal-journal-button-icon {
+  color: var(--cyan);
+  font-size: 14px;
+}
+
+.personal-journal-button-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #0d2740;
+  border: 1px solid var(--purple);
+  color: #c8a6ff;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+/* The journal modal. It sits above the gameplay and pauses the world. */
+.personal-journal-panel {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 22;
+  pointer-events: none;          /* the wrapper lets clicks through... */
+}
+
+.personal-journal-card {
+  pointer-events: auto;          /* ...but the card catches its own clicks */
+  width: 340px;
+  max-width: calc(100vw - 28px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: rgba(8, 14, 30, 0.96);
+  border: 1px solid var(--cyan);
+  box-shadow: var(--glow), var(--shadow);
+  text-align: left;
+  animation: terminal-pop 0.22s ease;
+}
+
+.personal-journal-title {
+  margin: 0 0 2px;
+  font-size: 24px;
+  color: var(--ink);
+}
+
+.personal-journal-sub {
+  margin: 0 0 14px;
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: var(--soft-ink);
+}
+
+.personal-journal-sub strong { color: var(--cyan); }
+
+.personal-journal-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* A single memory row: discovered facts show icon + title + description;
+   locked slots show a dimmed "???" placeholder. */
+.personal-fact {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(13, 39, 64, 0.35);
+  border: 1px solid var(--card-border);
+}
+
+.personal-fact.locked {
+  background: rgba(8, 14, 30, 0.4);
+  border-color: #1d3550;
+}
+
+.personal-fact-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(0, 229, 255, 0.12);
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+  font-size: 18px;
+}
+
+.personal-fact.locked .personal-fact-icon {
+  border-color: #2a3d5c;
+  color: #3a4d6a;
+  background: rgba(22, 35, 60, 0.5);
+}
+
+.personal-fact-body { min-width: 0; }
+
+.personal-fact-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.personal-fact.locked .personal-fact-title {
+  color: #3a4d6a;
+}
+
+.personal-fact-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.personal-fact.locked .personal-fact-desc {
+  color: #3a4d6a;
+  font-style: italic;
+}
+
+.personal-journal-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.personal-journal-actions button {
+  margin-top: 0;
+  padding: 10px 22px;
+  font-size: 16px;
+}
+
+/* The warm closing message shown only once all six memories are discovered. */
+.personal-journal-final {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(0, 229, 255, 0.08);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  text-align: center;
+}
+
+.personal-journal-final-line {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.personal-journal-final-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cyan);
+  opacity: 0.9;
+}
+
+/* The "memory discovered" notification — top-center, compact, non-blocking.
+   Reuses the objective-toast animation feel but is a separate element. */
+.personal-discovery-toast {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgba(16, 16, 40, 0.92);
+  border: 1px solid rgba(155, 92, 255, 0.7);
+  color: #e6d9ff;
+  box-shadow: 0 0 18px rgba(155, 92, 255, 0.4);
+  pointer-events: none;
+  max-width: min(420px, calc(100vw - 40px));
+  opacity: 0;
+}
+
+.personal-discovery-toast.showing {
+  animation: objective-in 0.35s ease forwards;
+}
+
+.personal-discovery-toast.leaving {
+  animation: objective-out 0.45s ease forwards;
+}
+
+.personal-discovery-toast-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #9b5cff;
+  color: #1a1030;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+.personal-discovery-toast-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.personal-discovery-toast-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #c8a6ff;
+}
+
+.personal-discovery-toast-name {
+  font-size: 15px;
+  font-weight: bold;
+  color: #e6d9ff;
+}
+
+button {
+  margin-top: 12px;
+  padding: 12px 26px;
+  border: none;
+  border-radius: 999px;
+  background: var(--cyan);
+  color: #06212b;
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 5px 0 #00a6c4, var(--glow);
+}
+
+button:active { transform: translateY(3px); box-shadow: 0 2px 0 #00a6c4, var(--glow); }
+
+/* On small screens, make the cards a bit smaller */
+@media (max-width: 600px) {
+  h1 { font-size: 21px; }
+  .card { padding: 10px 14px; }
+  .score-card { font-size: 15px; }
+  .objectives-body { max-width: 70vw; }
+  .mission-panel { width: 200px; }
+  .welcome-card { max-width: 92vw; min-width: 0; }
+  .win-card { padding: 22px 20px; }
+  .objective-toast { max-width: calc(100vw - 24px); }
+  .personal-journal-card { width: calc(100vw - 28px); }
+}
