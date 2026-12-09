@@ -186,41 +186,50 @@
     </div>
 
     <!-- ==========================================================
-         [ PERSONAL MEMORY JOURNAL ]
-         A small collectible side-system, separate from the 7-objective
-         mission. A "MY STORY" button opens a journal of personal facts
-         about the creator that the player discovers while exploring.
+         [ CUSTOMIZE ] ABOUT ME PANEL
+         A small, always-visible glass panel on the left side that tells
+         players who made this world. The rows are built by game.js from
+         PERSONAL_FACTS (edit that list to add or change a trait).
+         Memories found while exploring light up here; nothing disappears.
+         Press M (or click the header) to collapse / expand it.
          ========================================================== -->
-
-    <!-- The "MY STORY" button. Sits in the bottom-right corner, out of the
-         way of the flight HUD (top-left), energy/mission HUD (top-right) and
-         the OBJECTIVES toggle (bottom-left). -->
-    <div id="personal-journal-button" class="personal-journal-button">
-      <span class="personal-journal-button-icon" aria-hidden="true">◈</span>
-      <span class="personal-journal-button-label">MY STORY</span>
-      <span class="personal-journal-button-count" id="personal-journal-count">0 / 6</span>
-    </div>
-
-    <!-- The journal panel (a modal overlay). It is hidden until the player
-         clicks "MY STORY" (or presses M). Opening it pauses gameplay through
-         controlMode(), exactly like the data terminal. -->
-    <div id="personal-journal-panel" class="personal-journal-panel hidden">
-      <div class="personal-journal-card">
-        <p class="eyebrow">PERSONAL MEMORY JOURNAL</p>
-        <h2 class="personal-journal-title">The Creator's Story</h2>
-        <p class="personal-journal-sub">
-          Discovered <strong id="personal-journal-count-label">0</strong> / 6 memories
+    <aside id="about-me-panel" class="about-me-panel" aria-label="About me">
+      <button id="about-me-toggle" class="about-me-toggle" type="button" aria-expanded="true">
+        <span class="about-me-toggle-icon" aria-hidden="true">◈</span>
+        <span class="about-me-heading">
+          <span class="about-me-eyebrow">ABOUT ME</span>
+          <span class="about-me-name">Ms. Mia · island creator</span>
+        </span>
+        <span class="about-me-arrow" aria-hidden="true">‹</span>
+      </button>
+      <div id="about-me-body" class="about-me-body">
+        <!-- One row per trait, rendered by game.js (renderAboutMePanel). -->
+        <ul id="about-me-list" class="about-me-list"></ul>
+        <p class="about-me-progress">
+          ✦ Found in the world: <strong id="about-me-count">0 / 6</strong>
         </p>
-        <!-- Each fact slot is rendered here by game.js. -->
-        <div id="personal-journal-slots" class="personal-journal-slots"></div>
-        <!-- A warm closing message, revealed only once all six memories are
-             discovered. game.js fills and shows it when the journal is 6/6. -->
-        <div id="personal-journal-final" class="personal-journal-final hidden">
-          <p class="personal-journal-final-line">You explored my world. Now you know a little more about me.</p>
-          <p class="personal-journal-final-note">A blue-loving, robot-loving night owl who happens to be a cat person, moves around a lot, and is definitely not a music star.</p>
+        <!-- A warm closing line, revealed once every memory has been found. -->
+        <div id="about-me-final" class="about-me-final hidden">
+          <p class="about-me-final-line">You explored my world. Now you know a little more about me.</p>
         </div>
-        <div class="personal-journal-actions">
-          <button id="personal-journal-close" type="button">Close</button>
+      </div>
+    </aside>
+
+    <!-- [ CUSTOMIZE ] MY WORK — a showcase popup for one of my real projects.
+         It opens from the research display tank on Research Island, or from
+         the "My Research Work" card in the About Me panel. The text and the
+         photo come from MY_WORK in game.js. -->
+    <div id="work-panel" class="work-panel hidden" role="dialog" aria-modal="true" aria-labelledby="work-title">
+      <div class="work-card">
+        <div class="work-photo-wrap">
+          <img id="work-photo" class="work-photo" src="" alt="" />
+        </div>
+        <div class="work-info">
+          <p class="eyebrow" id="work-eyebrow">MY RESEARCH WORK</p>
+          <h2 class="work-title" id="work-title">...</h2>
+          <p class="work-tags" id="work-tags"></p>
+          <p class="work-text" id="work-text">...</p>
+          <button id="work-close" type="button">Close</button>
         </div>
       </div>
     </div>

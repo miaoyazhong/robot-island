@@ -135,13 +135,30 @@ const ROBOT_SPOTS = [
 // given RELATIVE to the island's centre. The real world position is worked
 // out by adding the island's x/z from ISLAND_LAYOUT below, so if you move
 // an island, its crystals move with it automatically.
+//
+// Note: the research station sits at [0, -1] and is a 3.0 x 2.6 box, so
+// avoid the box around x = -1.5..1.5 and z = -2.3..0.3 — a crystal there
+// would be buried inside the building.
 const RESEARCH_CRYSTAL_SPOTS = [
-  [0, 3, 0.9], [3, -2, 1.1], [-3, -3, 0.8], [1, 0, 1.0]
+  [0, 3, 0.9], [3, -2, 1.1], [-3, -3, 0.8], [1.5, -5, 1.0]
 ];
 
 // Extra energy crystals on Energy Island (also relative to its centre).
+//
+// KEEP THESE AWAY FROM THE CENTRE! The reactor in the middle of Energy
+// Island is solid: it has a collision circle of radius 3.0 (see
+// obstacles.push({ x: ex, z: ez, r: 3.0 }) in buildWorld). A crystal placed
+// closer than 3.0 to the island centre sits inside that circle, so the
+// player can never walk close enough to collect it — it just looks stuck
+// in the reactor.
+//
+// The safe rule is: every crystal must be at least 3.0 + crystalPickupDistance
+// (1.5) = 4.5 away from the centre, which also keeps it clear of the
+// reactor's base (radius 3.0) and its floating shards (radius 3.4).
+// These four are arranged in an arc ~6 units south of the reactor, so the
+// north side (which holds the landing pad at [0, 4]) stays clear too.
 const ENERGY_CRYSTAL_SPOTS = [
-  [0, 3, 1.0], [-3, -2, 0.9], [3, -3, 1.2], [-1, 0, 0.8]
+  [-6.0, 0.0, 1.0], [-3.0, -5.0, 0.9], [3.0, -5.0, 1.2], [6.0, -1.0, 0.8]
 ];
 
 // Floating drones = [x, y, z]. They bob up and down in the air.
@@ -198,6 +215,34 @@ const HOVERCRAFT_SPOT = [13, 6];
 // the hovercraft parking area, out of the way of the vehicle, the landing
 // pad (11, 13) and the player's path, so it never blocks anything.
 const MOVING_BOX_SPOT = [17, 4];
+
+// [ CUSTOMIZE ] Two personal-memory props on Robot Island.
+// The giant blue crystal unlocks "Blue Lover"; the broken radio unlocks
+// "Not a Music Person". Both are kept clear of every other obstacle.
+const GIANT_CRYSTAL_SPOT = [-15, -7];   // far-left corner, behind a building
+const BROKEN_RADIO_SPOT = [-5, 14];     // near the start, beside the portal
+
+// [ CUSTOMIZE ] The research display tank on Research Island (relative to the
+// island's centre, like RESEARCH_CRYSTAL_SPOTS). It shows MY_WORK.
+const WORK_TANK_SPOT = [-6.5, 3];
+
+// [ CUSTOMIZE ] MY WORK — a real project of mine, shown in a popup with its
+// photo. Put the photo in the images/ folder and write the text here.
+const MY_WORK = {
+  factId: 'research_work',          // the About Me card it unlocks
+  eyebrow: 'MY RESEARCH WORK',
+  title: 'Bionic Fish Tail',
+  tags: 'CAD design · 3D-printed mold · Silicone casting · Simulation experiments',
+  photo: 'images/bionic-fish-tail.jpg',
+  photoAlt: 'A translucent silicone bionic fish tail on a purple mount, held in a blue-gloved hand',
+  text: 'This is a bionic fish tail I made during my research. I designed it in CAD, ' +
+        '3D-printed a mold from the design, and then cast the tail in soft, translucent ' +
+        'silicone so it can bend and flex like a real fish\'s fin. The finished tail ' +
+        'was used in simulation experiments that recreate how a fish tail moves. ' +
+        'Taking an idea all the way from a model on my screen to a soft, real object ' +
+        'I can hold in my hand is one of the parts of research I enjoy most: building ' +
+        'things that sit between nature and engineering.'
+};
 
 // [ CUSTOMIZE ] Automatic landing pads = [x, z, radius], given RELATIVE to
 // each island's centre. There is one pad per island, in the same order as
@@ -257,30 +302,76 @@ const NPC_DIALOGUE = {
   }
 };
 
-// [ CUSTOMIZE ] The Personal Memory Journal — facts about the creator.
-// This is a SEPARATE collectible side-system from the 7 mission objectives
-// and the energy system. Each fact has a stable id, a title, a short icon,
-// and a description.
+// [ CUSTOMIZE ] ABOUT ME — the facts about the creator.
+// This ONE list drives the always-visible "About Me" panel on the left side
+// of the screen (see renderAboutMePanel). It stays SEPARATE from the 7
+// mission objectives and the energy system.
 //
-// Discovery triggers so far:
-//   cat_personality  — Guide NPC dialogue (Phase 1)
-//   robot_lover      — Research NPC dialogue (Phase 1)
-//   blue_lover       — COLOR PROFILE record in the data terminal (Phase 2)
-//   night_owl        — NIGHT LOG record in the data terminal (Phase 2)
-//   always_moving    — inspect the moving box AND visit another island (Phase 3)
-//   not_music_person — AUDIO ARCHIVE record in the data terminal (Phase 4)
+// Each trait is a small personal tag card. Until the player discovers it in
+// the world, its card stays LOCKED (no text is revealed, only a hint about
+// where to look). Once found, the card unlocks with its own illustration.
+//
+// Discovery triggers:
+//   cat_personality  — Guide NPC dialogue
+//   robot_lover      — Research NPC dialogue
+//   blue_lover       — inspect the giant blue crystal (GIANT_CRYSTAL_SPOT)
+//   night_owl        — NIGHT LOG, the first record in the data terminal
+//   always_moving    — inspect the moving box AND visit another island
+//   not_music_person — press the broken radio (BROKEN_RADIO_SPOT)
+//   research_work    — inspect the display tank on Research Island (MY_WORK)
+//
+// To add a trait: append one object here. If it should be findable, call
+// discoverPersonalFact('<id>') from a trigger. Nothing else needs changing.
 //
 //   id     - the stable key used by discoverPersonalFact(factId)
-//   title  - the short heading shown in the journal (e.g. "CAT PERSONALITY")
-//   icon   - a single glyph shown beside the title
-//   desc   - the full description (revealed only after discovery)
+//   title  - the short heading shown in the panel
+//   icon   - an emoji / glyph shown beside the title
+//   short  - one short line, always shown in the compact row
+//   desc   - the longer personal description (shown on hover / click)
+//   hint   - where in the world this memory can be found (shown while locked)
+//   theme  - the look of this trait's little tag card (CSS: .theme-<name>
+//            in style.css — colours, gradient and its own decorations)
+//   deco   - up to 3 tiny glyphs sprinkled on the card as decorations
+//   special   - (optional) true = a highlighted, larger "featured" card
+//   opensWork - (optional) true = once found, the card can open MY_WORK
 const PERSONAL_FACTS = [
-  { id: 'cat_personality',  title: 'Cat Personality', icon: '🐱', desc: 'The creator really likes cats. Even the main character had to be a cat-shaped robot!' },
-  { id: 'robot_lover',      title: 'Robot Lover',     icon: '🤖', desc: 'The creator has a special interest in robots and enjoys exploring how they work.' },
-  { id: 'blue_lover',       title: 'Blue Lover',      icon: '💙', desc: 'Blue is the creator\'s favorite color. That is probably why the entire world has a blue identity.' },
-  { id: 'night_owl',        title: 'Night Owl',       icon: '🌙', desc: 'The creator is a night owl. Late nights are more familiar than early mornings.' },
-  { id: 'always_moving',    title: 'Always Moving',   icon: '📦', desc: 'The creator has moved homes several times and enjoys discovering new places. Every new place brings a new beginning.' },
-  { id: 'not_music_person', title: 'Not a Music Person', icon: '🎵', desc: 'The creator doesn\'t listen to much music, and singing isn\'t exactly their strongest skill.' }
+  { id: 'cat_personality',  title: 'Cat Personality', icon: '🐱',
+    short: 'I really like cats.',
+    desc:  'Even the main character of this world had to be a cat-shaped robot!',
+    hint:  'Say hi to the Guide Robot on Robot Island.',
+    theme: 'cat', deco: ['🐾','🐾','♡'] },
+  { id: 'robot_lover',      title: 'Robot Lover',     icon: '🤖',
+    short: 'Robots fascinate me.',
+    desc:  'I love exploring how robots work. That is why there are so many of them around here.',
+    hint:  'Visit the Research Robot on Research Island.',
+    theme: 'robot', deco: ['⚙','⚙','◦'] },
+  { id: 'blue_lover',       title: 'Blue Lover',      icon: '💙',
+    short: 'Blue is my favorite color.',
+    desc:  'That is probably why this whole world glows in blue.',
+    hint:  'Look for something very big and very blue on Robot Island.',
+    theme: 'blue', deco: ['✦','✧','✦'] },
+  { id: 'night_owl',        title: 'Night Owl',       icon: '🌙',
+    short: 'Late nights feel like home.',
+    desc:  'Late nights are much more familiar to me than early mornings. Check the clocks around the island!',
+    hint:  'Read the data terminal near the energy core.',
+    theme: 'night', deco: ['★','✦','·'] },
+  { id: 'always_moving',    title: 'Always Moving',   icon: '📦',
+    short: 'I have moved homes many times.',
+    desc:  'I enjoy discovering new places. Every new place brings a new beginning.',
+    hint:  'Check the boxes near the hovercraft, then fly to another island.',
+    theme: 'moving', deco: ['📦','🔑','🏠'] },
+  { id: 'not_music_person', title: 'Not a Music Person', icon: '🎵',
+    short: 'Music is not really my thing.',
+    desc:  'I don\'t listen to much music, and singing isn\'t exactly my strongest skill.',
+    hint:  'Somewhere near the start, an old radio is waiting.',
+    theme: 'music', deco: ['♪','♫','♩'] },
+  // A special card: one of my real works. Once found, the card gets a
+  // "View my work" button that opens the MY_WORK popup again.
+  { id: 'research_work',    title: 'My Research Work', icon: '🐟',
+    short: 'I built a bionic fish tail.',
+    desc:  'Designed in CAD, cast in soft silicone from a 3D-printed mold, made for simulation experiments.',
+    hint:  'A glowing display tank waits on Research Island.',
+    theme: 'research', deco: ['∘','○','∘'], special: true, opensWork: true }
 ];
 
 // (Stars, planets and nebulae are generated automatically in
@@ -1810,6 +1901,295 @@ function placeCrystal(x, z, size) {
   return crystal;
 }
 
+// ---------- Personal-memory props: giant blue crystal + broken radio ----------
+
+// A GIANT blue crystal that reuses the same crystal model as the pickups,
+// scaled up and tinted deep blue, floating above a glowing pedestal.
+// It is NOT a pickup (it is not in the crystals list); it is interactive.
+function makeGiantBlueCrystal(x, z) {
+  const holder = new THREE.Group();
+
+  // The glowing pedestal on the ground (does not move).
+  const pedestal = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.5, 1.8, 0.35, 8),
+    material(COLORS.metalDark)
+  );
+  pedestal.position.y = CONFIG.groundHeight + 0.18;
+  holder.add(pedestal);
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(1.55, 0.07, 6, 24),
+    glowMaterial(0x2f7bff, 1.4)
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = CONFIG.groundHeight + 0.38;
+  holder.add(ring);
+
+  // The crystal itself: big blue cones as a placeholder, swapped for the
+  // real crystal model (same one as the small pickups) once it loads.
+  const s = 3.0;
+  const crystal = new THREE.Group();
+  const blue = 0x2f7bff;
+  const top = new THREE.Mesh(new THREE.ConeGeometry(0.45 * s, 0.9 * s, 6), glowMaterial(blue, 1.1));
+  top.position.y = 0.45 * s;
+  crystal.add(top);
+  const bottom = new THREE.Mesh(new THREE.ConeGeometry(0.45 * s, 0.9 * s, 6), glowMaterial(blue, 1.1));
+  bottom.position.y = -0.45 * s;
+  bottom.rotation.x = Math.PI;
+  crystal.add(bottom);
+  crystal.position.y = CONFIG.groundHeight + 3.4;
+  holder.add(crystal);
+  useModel(crystal, 'crystal', {
+    fitHeight: 1.7 * s,
+    tint: 0x3d7dff,
+    glow: 0x1f5bff,
+    glowIntensity: 0.9
+  });
+
+  // A soft blue light so the crystal colours the ground around it.
+  const light = new THREE.PointLight(0x3d7dff, 1.4, 12);
+  light.position.y = CONFIG.groundHeight + 3.4;
+  holder.add(light);
+
+  holder.position.set(x, 0, z);
+  holder.userData.crystal = crystal;
+  holder.userData.ring = ring;
+  return holder;
+}
+
+// An old, broken radio on a little crate. Pressing it never plays music.
+function makeBrokenRadio(x, z) {
+  const radio = new THREE.Group();
+
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 0.9), material(0x6b5a45));
+  crate.position.y = CONFIG.groundHeight + 0.3;
+  radio.add(crate);
+
+  // The radio body sits slightly crooked on the crate.
+  const body = new THREE.Group();
+  body.position.y = CONFIG.groundHeight + 0.6;
+  body.rotation.z = 0.06;
+  body.scale.setScalar(1.35);     // a little bigger so it is easy to spot
+  radio.add(body);
+
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.45), material(0x8a6f8f));
+  box.position.y = 0.3;
+  body.add(box);
+
+  // Speaker grill (dark disc) and a tuning dial on the front.
+  const grill = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 12), material(0x2a2238));
+  grill.rotation.x = Math.PI / 2;
+  grill.position.set(-0.22, 0.3, 0.24);
+  body.add(grill);
+  const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 10), material(COLORS.metal || 0x8a97a8));
+  dial.rotation.x = Math.PI / 2;
+  dial.position.set(0.25, 0.36, 0.24);
+  body.add(dial);
+
+  // The little "ON" light — it flickers but never really turns on.
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), glowMaterial(0xff4d6d, 0.6));
+  led.position.set(0.25, 0.16, 0.24);
+  body.add(led);
+
+  // A bent antenna.
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 5), material(0xb8c2d0));
+  antenna.position.set(0.35, 0.95, 0);
+  antenna.rotation.z = -0.5;
+  body.add(antenna);
+  const antenna2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.35, 5), material(0xb8c2d0));
+  antenna2.position.set(0.66, 1.42, 0);
+  antenna2.rotation.z = 0.9;
+  body.add(antenna2);
+
+  radio.position.set(x, 0, z);
+  radio.rotation.y = 0.5;          // turned a little toward the start spot
+  radio.userData.body = body;
+  radio.userData.led = led;
+  radio.userData.shake = 0;        // > 0 while it rattles after a press
+  return radio;
+}
+
+// What the radio "says" each time it is pressed (it never plays music).
+const BROKEN_RADIO_LINES = [
+  '*click* ... *bzzzt* ... *krrrsh* ...\n\nNo music. Not even one note.\n\nFun fact: the creator isn\'t really a music person. I don\'t listen to much music, and singing isn\'t exactly my superpower. Maybe that\'s why this world has no soundtrack!',
+  '*click click* ... *fzzzt* ...\n\nStill nothing. 0 TRACKS FOUND.',
+  'You turn the dial all the way. *krrrsh* ... silence.',
+  '*bonk* You tap it on the side. The little light blinks... then gives up.'
+];
+let brokenRadioPresses = 0;
+let brokenRadio = null;
+let giantBlueCrystal = null;
+
+// Show a short message from a world prop in the existing dialogue panel
+// (same pause behaviour as the NPCs and the moving box).
+function showPropMessage(name, text) {
+  dialogueName.textContent = name;
+  dialogueText.textContent = text;
+  dialoguePanel.classList.remove('hidden');
+  dialogueOpen = true;
+  hideInteractionPrompt();
+}
+
+function inspectGiantBlueCrystal() {
+  showPropMessage('Giant Blue Crystal',
+    'Of course the biggest crystal on the island is blue. Blue is my favorite color ' +
+    '— I guess I didn\'t even try to hide it. That\'s why this whole world glows blue!');
+  discoverPersonalFact('blue_lover');
+}
+
+function pressBrokenRadio() {
+  // The first press reveals the memory; after that it cycles through
+  // the "still broken" lines.
+  const text = brokenRadioPresses === 0
+    ? BROKEN_RADIO_LINES[0]
+    : BROKEN_RADIO_LINES[1 + ((brokenRadioPresses - 1) % (BROKEN_RADIO_LINES.length - 1))];
+  brokenRadioPresses++;
+  if (brokenRadio) brokenRadio.userData.shake = 40;   // rattle for ~40 frames
+  showPropMessage('Broken Radio', text);
+  discoverPersonalFact('not_music_person');
+}
+
+// ---------- MY WORK: research display tank + showcase popup ----------
+
+// A small glass display tank on a pedestal. Inside, a glowing holographic
+// fish tail sways as if it were swimming, and tiny bubbles drift upward.
+function makeWorkTank(x, z) {
+  const tank = new THREE.Group();
+  const g = CONFIG.groundHeight;
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.3, 0.7, 8), material(COLORS.metalDark));
+  base.position.y = g + 0.35;
+  tank.add(base);
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.06, 6, 24), glowMaterial(0x7a5cff, 1.3));
+  trim.rotation.x = Math.PI / 2;
+  trim.position.y = g + 0.72;
+  tank.add(trim);
+
+  // The glass: a see-through cylinder with a faint blue tint.
+  const glass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.95, 0.95, 2.0, 16, 1, true),
+    new THREE.MeshLambertMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.22,
+                                    side: THREE.DoubleSide, depthWrite: false })
+  );
+  glass.position.y = g + 1.75;
+  tank.add(glass);
+  // "Water" inside, a little more opaque.
+  const water = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.9, 0.9, 1.7, 16),
+    new THREE.MeshLambertMaterial({ color: 0x2f8cff, emissive: 0x0b3a7a, emissiveIntensity: 0.6,
+                                    transparent: true, opacity: 0.25, depthWrite: false })
+  );
+  water.position.y = g + 1.6;
+  tank.add(water);
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.12, 16), glowMaterial(0x34f5ff, 0.9));
+  lid.position.y = g + 2.8;
+  tank.add(lid);
+
+  // The holographic fish tail: a forked fin shape (like the real one) on a
+  // small purple mount, swaying left and right.
+  const finShape = new THREE.Shape();
+  finShape.moveTo(-0.12, 0);
+  finShape.lineTo(0.12, 0);
+  finShape.quadraticCurveTo(0.22, 0.45, 0.62, 0.95);
+  finShape.quadraticCurveTo(0.25, 0.8, 0, 0.72);
+  finShape.quadraticCurveTo(-0.25, 0.8, -0.62, 0.95);
+  finShape.quadraticCurveTo(-0.22, 0.45, -0.12, 0);
+  const fin = new THREE.Mesh(
+    new THREE.ShapeGeometry(finShape),
+    new THREE.MeshLambertMaterial({ color: 0xcfefff, emissive: 0x6fd6ff, emissiveIntensity: 0.9,
+                                    transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+  );
+  const tail = new THREE.Group();
+  const mount = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.18), glowMaterial(0x9b5cff, 0.9));
+  tail.add(mount);
+  fin.position.y = 0.06;
+  tail.add(fin);
+  tail.position.y = g + 1.05;
+  tank.add(tail);
+
+  // A few rising bubbles.
+  const bubbles = [];
+  for (let i = 0; i < 6; i++) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.045 + (i % 3) * 0.015, 8, 6),
+                             glowMaterial(0xbfeaff, 0.8));
+    b.position.set(Math.cos(i * 2.1) * 0.55, g + 0.9 + i * 0.28, Math.sin(i * 2.1) * 0.55);
+    tank.add(b);
+    bubbles.push(b);
+  }
+
+  // A soft light so the tank glows on the island floor.
+  const light = new THREE.PointLight(0x6fd6ff, 1.0, 8);
+  light.position.y = g + 1.8;
+  tank.add(light);
+
+  tank.position.set(x, 0, z);
+  tank.userData.tail = tail;
+  tank.userData.bubbles = bubbles;
+  tank.userData.trim = trim;
+  return tank;
+}
+
+let workTank = null;
+const workPanel = document.getElementById('work-panel');
+
+// Open the MY WORK showcase popup (pauses play through controlMode).
+function openWorkPanel() {
+  if (!workPanel) return;
+  if (dialogueOpen) closeDialogue();
+  if (terminalOpen) closeTerminal();
+  document.getElementById('work-eyebrow').textContent = MY_WORK.eyebrow;
+  document.getElementById('work-title').textContent = MY_WORK.title;
+  document.getElementById('work-tags').textContent = MY_WORK.tags;
+  document.getElementById('work-text').textContent = MY_WORK.text;
+  const photo = document.getElementById('work-photo');
+  if (photo.getAttribute('src') !== MY_WORK.photo) photo.src = MY_WORK.photo;
+  photo.alt = MY_WORK.photoAlt;
+  workPanel.classList.remove('hidden');
+  workOpen = true;
+  hideInteractionPrompt();
+}
+
+function closeWorkPanel() {
+  workOpen = false;
+  if (workPanel) workPanel.classList.add('hidden');
+}
+
+// Pressing E at the tank: show the work, and unlock its About Me card.
+function inspectWorkTank() {
+  openWorkPanel();
+  discoverPersonalFact(MY_WORK.factId);
+}
+
+// Per-frame animation for the two props (slow crystal spin, radio rattle).
+function animateMemoryProps() {
+  if (giantBlueCrystal) {
+    const c = giantBlueCrystal.userData.crystal;
+    c.rotation.y += 0.006;
+    c.position.y = CONFIG.groundHeight + 3.4 + Math.sin(tick * 0.03) * 0.18;
+    giantBlueCrystal.userData.ring.material.emissiveIntensity = 1.1 + Math.sin(tick * 0.05) * 0.4;
+  }
+  if (workTank) {
+    const w = workTank.userData;
+    // the tail sways like it is swimming; bubbles rise and loop
+    w.tail.rotation.y = Math.sin(tick * 0.05) * 0.6;
+    w.tail.rotation.z = Math.sin(tick * 0.05 + 1) * 0.08;
+    w.bubbles.forEach(function (b, i) {
+      b.position.y += 0.012 + (i % 3) * 0.004;
+      if (b.position.y > CONFIG.groundHeight + 2.6) b.position.y = CONFIG.groundHeight + 0.9;
+    });
+    w.trim.material.emissiveIntensity = 1.0 + Math.sin(tick * 0.04) * 0.4;
+  }
+  if (brokenRadio) {
+    const u = brokenRadio.userData;
+    // the LED flickers weakly, as if it is trying very hard
+    u.led.material.emissiveIntensity = (tick % 90 < 6) ? 1.6 : 0.4;
+    if (u.shake > 0) {
+      u.shake--;
+      u.body.rotation.z = 0.06 + Math.sin(u.shake * 1.3) * 0.08 * (u.shake / 40);
+      u.body.position.x = Math.sin(u.shake * 2.1) * 0.03;
+    }
+  }
+}
+
 // Add a BRAND-NEW custom model to the world (it replaces nothing).
 // This is the easiest way to start using your own models:
 //
@@ -2105,6 +2485,7 @@ const chestBursts = [];       // particle bursts that fade out after opening
 const crystalBursts = [];     // particle bursts that pop when a crystal is collected
 const npcs = [];              // friendly robot NPCs the player can talk to
 let dialogueOpen = false;     // is the dialogue panel showing right now?
+let workOpen = false;         // is the MY WORK showcase popup showing?
 let activeNPC = null;         // the NPC whose dialogue is currently open
 let terminalOpen = false;     // is the data terminal panel showing right now?
 let hovercraft = null;        // the rideable hovercraft
@@ -2175,7 +2556,8 @@ let visitedIslands = [false, false, false]; // one-time arrival tracking per isl
 // It is deliberately NOT tied to energy or the mission objectives, and it
 // has its own notification timer so it never touches the objective timers.
 const discoveredFacts = new Set();
-let journalOpen = false;            // is the journal panel showing right now?
+let aboutMeCollapsed = false;       // is the About Me panel folded into a tab?
+let aboutMeHighlightTimer = null;   // timer for the "just found" row glow
 let personalDiscoveryTimer = null;  // timer for the "memory discovered" toast
 
 // Phase 3: has the player inspected the moving box near the hovercraft?
@@ -2186,8 +2568,7 @@ let movingBoxInspected = false;
 function controlMode() {
   if (isWelcomeOpen()) return 'dialogue';   // pause while reading the briefing
   if (isCompletionScreenOpen()) return 'dialogue';  // pause on the win screen
-  if (journalOpen) return 'dialogue';       // pause while the journal is open
-  if (dialogueOpen || terminalOpen) return 'dialogue';
+  if (dialogueOpen || terminalOpen || workOpen) return 'dialogue';
   if (vehicleMode) return 'vehicle';
   return 'player';
 }
@@ -2246,16 +2627,14 @@ const objectiveToastName = document.getElementById('objective-toast-name');
 const objectiveToastReward = document.getElementById('objective-toast-reward');
 
 // Personal Memory Journal DOM elements (Phase 1).
-const personalJournalButton = document.getElementById('personal-journal-button');
-const personalJournalPanel = document.getElementById('personal-journal-panel');
-const personalJournalSlots = document.getElementById('personal-journal-slots');
-const personalJournalCount = document.getElementById('personal-journal-count');
-const personalJournalCountLabel = document.getElementById('personal-journal-count-label');
-const personalJournalCloseBtn = document.getElementById('personal-journal-close');
+const aboutMePanel = document.getElementById('about-me-panel');
+const aboutMeToggle = document.getElementById('about-me-toggle');
+const aboutMeList = document.getElementById('about-me-list');
+const aboutMeCount = document.getElementById('about-me-count');
+const aboutMeFinal = document.getElementById('about-me-final');
 const personalDiscoveryToast = document.getElementById('personal-discovery-toast');
 const personalDiscoveryToastLabel = document.getElementById('personal-discovery-toast-label');
 const personalDiscoveryToastName = document.getElementById('personal-discovery-toast-name');
-const personalJournalFinal = document.getElementById('personal-journal-final');
 
 
 /* =============================================================
@@ -2511,6 +2890,35 @@ function buildWorld() {
   // collision boundary so the player can't walk through the main box.
   obstacles.push({ x: MOVING_BOX_SPOT[0], z: MOVING_BOX_SPOT[1], r: 1.0 });
 
+  // --- Personal memories: the giant blue crystal and the broken radio ---
+  giantBlueCrystal = makeGiantBlueCrystal(GIANT_CRYSTAL_SPOT[0], GIANT_CRYSTAL_SPOT[1]);
+  scene.add(giantBlueCrystal);
+  const giantCrystalInfo = {
+    object: giantBlueCrystal,
+    distance: 3.6,
+    label: 'inspect giant crystal',
+    available: true,
+    action: function (i) { flashInteractable(i, 2.2); inspectGiantBlueCrystal(); }
+  };
+  giantBlueCrystal.userData.interactInfo = giantCrystalInfo;
+  giantBlueCrystal.userData.glowMeshes = collectGlowMeshes(giantBlueCrystal);
+  registerInteractable(giantCrystalInfo);
+  obstacles.push({ x: GIANT_CRYSTAL_SPOT[0], z: GIANT_CRYSTAL_SPOT[1], r: 1.8 });
+
+  brokenRadio = makeBrokenRadio(BROKEN_RADIO_SPOT[0], BROKEN_RADIO_SPOT[1]);
+  scene.add(brokenRadio);
+  const radioInfo = {
+    object: brokenRadio,
+    distance: 2.6,
+    label: 'press the radio',
+    available: true,
+    action: function (i) { flashInteractable(i, 1.4); pressBrokenRadio(); }
+  };
+  brokenRadio.userData.interactInfo = radioInfo;
+  brokenRadio.userData.glowMeshes = collectGlowMeshes(brokenRadio);
+  registerInteractable(radioInfo);
+  obstacles.push({ x: BROKEN_RADIO_SPOT[0], z: BROKEN_RADIO_SPOT[1], r: 0.9 });
+
   // --- Stage 6: the two additional floating islands ---
   // Research Island (a small research station) and Energy Island (a
   // mysterious reactor island). Their real positions come from
@@ -2534,6 +2942,21 @@ function buildWorld() {
   // A static late-night clock on Research Island (decorative prop).
   const researchClock = NIGHT_CLOCK_SPOTS[2];
   scene.add(makeNightClock(rx + researchClock[0], rz + researchClock[1], researchClock[2]));
+
+  // MY WORK: the research display tank with the holographic fish tail.
+  workTank = makeWorkTank(rx + WORK_TANK_SPOT[0], rz + WORK_TANK_SPOT[1]);
+  scene.add(workTank);
+  const workTankInfo = {
+    object: workTank,
+    distance: 3.0,
+    label: 'view my research work',
+    available: true,
+    action: function (i) { flashInteractable(i, 2.0); inspectWorkTank(); }
+  };
+  workTank.userData.interactInfo = workTankInfo;
+  workTank.userData.glowMeshes = collectGlowMeshes(workTank);
+  registerInteractable(workTankInfo);
+  obstacles.push({ x: rx + WORK_TANK_SPOT[0], z: rz + WORK_TANK_SPOT[1], r: 1.4 });
 
   // Energy Island (ISLAND_LAYOUT[2]).
   // NOTE: Energy Island starts HIDDEN (invisible + inaccessible). It is only
@@ -2719,9 +3142,9 @@ window.addEventListener('keydown', function (event) {
         hideWelcome();
       } else if (isCompletionScreenOpen()) {
         // While the completion screen is up, E does nothing — use the buttons.
-      } else if (journalOpen) {
-        // While the journal is open, E closes it.
-        closePersonalJournal();
+      } else if (workOpen) {
+        // While the work showcase is open, E closes it.
+        closeWorkPanel();
       } else if (terminalOpen) {
         // If the data terminal is open, pressing E closes it.
         closeTerminal();
@@ -2746,7 +3169,7 @@ window.addEventListener('keydown', function (event) {
   }
   // Escape also closes the dialogue panel and the data terminal.
   if (event.key === 'Escape') {
-    if (journalOpen) closePersonalJournal();
+    if (workOpen) closeWorkPanel();
     else if (terminalOpen) closeTerminal();
     else if (dialogueOpen) closeDialogue();
   }
@@ -2761,11 +3184,9 @@ window.addEventListener('keydown', function (event) {
     toggleObjectives();
   }
 
-  // Press M to open/close the Personal Memory Journal.
+  // Press M to collapse / expand the About Me panel (it never pauses play).
   if (event.key === 'm' || event.key === 'M') {
-    if (journalOpen) closePersonalJournal();
-    else if (!isWelcomeOpen() && !isCompletionScreenOpen() &&
-             !dialogueOpen && !terminalOpen) openPersonalJournal();
+    toggleAboutMePanel();
   }
 });
 window.addEventListener('keyup', function (event) {
@@ -2915,6 +3336,7 @@ function setInteractableGlow(info, on) {
 // Run the nearest object's action once (called from the keydown handler).
 function handleInteraction() {
   if (dialogueOpen) return;    // don't interact while a dialogue is open
+  if (workOpen) return;        // or while the work showcase is open
   if (terminalOpen) return;    // don't interact while the terminal is open
   if (vehicleMode) return;     // in vehicle mode, E is handled separately
   const info = findNearbyInteractable();
@@ -2957,15 +3379,9 @@ function flashInteractable(info, amount) {
 //   text   - the record body
 //   fact   - a PERSONAL_FACTS id to unlock the first time it is read
 const TERMINAL_INTRO = [
-  { title: 'COLOR PROFILE',
-    text: 'Why is everything blue around here? Because blue is my favorite color. I guess I didn\'t even try to hide it.',
-    fact: 'blue_lover' },
   { title: 'NIGHT LOG — 02:47 AM',
     text: 'The world is quiet. The creator is still awake. Mornings are... a different story.',
-    fact: 'night_owl' },
-  { title: 'AUDIO ARCHIVE',
-    text: '0 TRACKS FOUND\nNo background music has been installed.\n\n"Fun fact: the creator isn\'t really a music person."\n"I don\'t listen to much music, and singing isn\'t exactly my superpower."\n"Maybe that\'s why this world has no soundtrack!"',
-    fact: 'not_music_person' }
+    fact: 'night_owl' }
 ];
 
 // A list of fun facts and friendly messages the console shows AFTER the two
@@ -3068,7 +3484,7 @@ function closeDialogue() {
   dialoguePanel.classList.add('hidden');
 }
 
-// ---------- Personal Memory Journal (Phase 1) ----------
+// ---------- About Me panel + personal memories ----------
 
 // Safely unlock a personal fact. Idempotent: unlocking twice does nothing.
 // This is fully separate from the mission — it never touches energy or
@@ -3079,12 +3495,10 @@ function discoverPersonalFact(factId) {
   if (!fact) return;                          // unknown id — ignore silently
 
   discoveredFacts.add(factId);
-  renderPersonalJournal();
-  updatePersonalJournalCounter();
+  renderAboutMePanel(factId);                 // light up the matching row
 
-  // Phase 4: the very last memory triggers a special closing notification
-  // instead of the usual "memory discovered" toast (shown only once, because
-  // this only fires when the 6th fact is first discovered).
+  // The very last memory triggers a special closing notification instead of
+  // the usual "memory discovered" toast (only fires once per run).
   if (discoveredFacts.size === PERSONAL_FACTS.length) {
     showJournalCompleteToast();
   } else {
@@ -3092,56 +3506,119 @@ function discoverPersonalFact(factId) {
   }
 }
 
-// Rebuild the journal's list of fact slots from the current state.
-function renderPersonalJournal() {
-  if (!personalJournalSlots) return;
-  personalJournalSlots.innerHTML = '';
-  PERSONAL_FACTS.forEach(function (fact) {
-    const discovered = discoveredFacts.has(fact.id);
+// Build the About Me tag cards from PERSONAL_FACTS. A card stays LOCKED
+// until the memory is discovered: it then shows its icon, title, short line,
+// its own little illustration (theme + deco), and a longer description on
+// hover / click. Locked cards show only a hint about where to look.
+// justFoundId (optional) plays a short unlock animation on that card.
+function renderAboutMePanel(justFoundId) {
+  if (!aboutMeList) return;
+  aboutMeList.innerHTML = '';
+  PERSONAL_FACTS.forEach(function (fact, i) {
+    const found = discoveredFacts.has(fact.id);
 
-    const row = document.createElement('div');
-    row.className = 'personal-fact' + (discovered ? '' : ' locked');
+    const row = document.createElement('li');
+    row.className = 'about-me-item ' +
+                    (found ? 'found theme-' + (fact.theme || 'blue') : 'locked') +
+                    (fact.special ? ' special' : '') +
+                    (fact.id === justFoundId ? ' just-found' : '');
+    row.tabIndex = 0;                          // focusable for keyboard users
+    row.style.setProperty('--i', i);           // staggers the little animations
+
+    // The card's own decorations (only once unlocked).
+    if (found) {
+      const deco = document.createElement('span');
+      deco.className = 'about-me-deco';
+      deco.setAttribute('aria-hidden', 'true');
+      (fact.deco || []).slice(0, 3).forEach(function (glyph, n) {
+        const bit = document.createElement('span');
+        bit.className = 'd' + (n + 1);
+        bit.textContent = glyph;
+        deco.appendChild(bit);
+      });
+      row.appendChild(deco);
+    }
 
     const icon = document.createElement('span');
-    icon.className = 'personal-fact-icon';
-    icon.textContent = discovered ? fact.icon : '?';
+    icon.className = 'about-me-icon';
+    icon.textContent = found ? fact.icon : '🔒';
     icon.setAttribute('aria-hidden', 'true');
     row.appendChild(icon);
 
-    const body = document.createElement('div');
-    body.className = 'personal-fact-body';
+    const text = document.createElement('div');
+    text.className = 'about-me-text';
 
     const title = document.createElement('p');
-    title.className = 'personal-fact-title';
-    title.textContent = discovered ? fact.title : 'Locked Memory';
-    body.appendChild(title);
+    title.className = 'about-me-title';
+    title.textContent = found ? fact.title : 'Locked Memory';
+    text.appendChild(title);
 
+    const short = document.createElement('p');
+    short.className = 'about-me-short';
+    short.textContent = found ? (fact.short || '') : 'Explore to unlock…';
+    text.appendChild(short);
+
+    // The expanded detail (revealed on hover / focus / click).
+    const more = document.createElement('div');
+    more.className = 'about-me-more';
     const desc = document.createElement('p');
-    desc.className = 'personal-fact-desc';
-    // Locked descriptions are never revealed before discovery.
-    desc.textContent = discovered ? fact.desc : 'Discover this memory by exploring the islands.';
-    body.appendChild(desc);
+    if (found) {
+      desc.className = 'about-me-desc';
+      desc.textContent = fact.desc || '';
+    } else {
+      // Locked: never reveal the description, only where to look.
+      desc.className = 'about-me-hint';
+      desc.textContent = '✧ ' + (fact.hint || 'Keep exploring…');
+    }
+    more.appendChild(desc);
+    // A featured work card can open its showcase popup again once found.
+    if (found && fact.opensWork) {
+      const view = document.createElement('button');
+      view.type = 'button';
+      view.className = 'about-me-view';
+      view.textContent = 'View my work ▸';
+      view.addEventListener('click', function (e) {
+        e.stopPropagation();
+        openWorkPanel();
+      });
+      more.appendChild(view);
+    }
+    text.appendChild(more);
 
-    row.appendChild(body);
-    personalJournalSlots.appendChild(row);
+    row.appendChild(text);
+    // Click / tap pins the card open (useful on touch screens).
+    row.addEventListener('click', function () { row.classList.toggle('open'); });
+    aboutMeList.appendChild(row);
   });
 
-  // Phase 4: reveal the warm closing message only when all six are found.
-  if (personalJournalFinal) {
-    if (discoveredFacts.size === PERSONAL_FACTS.length) {
-      personalJournalFinal.classList.remove('hidden');
-    } else {
-      personalJournalFinal.classList.add('hidden');
-    }
+  if (aboutMeCount) {
+    aboutMeCount.textContent = discoveredFacts.size + ' / ' + PERSONAL_FACTS.length;
+  }
+  if (aboutMeFinal) {
+    aboutMeFinal.classList.toggle('hidden', discoveredFacts.size !== PERSONAL_FACTS.length);
+  }
+
+  // A newly found memory gently glows for a moment, and the panel opens up
+  // (if folded) so the player sees which part of me they just discovered.
+  if (justFoundId) {
+    if (aboutMeCollapsed) setAboutMeCollapsed(false);
+    clearTimeout(aboutMeHighlightTimer);
+    aboutMeHighlightTimer = setTimeout(function () {
+      const lit = aboutMeList.querySelector('.just-found');
+      if (lit) lit.classList.remove('just-found');
+    }, 2600);
   }
 }
 
-// Update the "n / 6" counters in the button and the panel header.
-function updatePersonalJournalCounter() {
-  const n = discoveredFacts.size;
-  const total = PERSONAL_FACTS.length;
-  if (personalJournalCount) personalJournalCount.textContent = n + ' / ' + total;
-  if (personalJournalCountLabel) personalJournalCountLabel.textContent = n;
+// Fold the panel into a small tab, or open it again. It never pauses play.
+function setAboutMeCollapsed(collapsed) {
+  aboutMeCollapsed = collapsed;
+  if (aboutMePanel) aboutMePanel.classList.toggle('collapsed', collapsed);
+  if (aboutMeToggle) aboutMeToggle.setAttribute('aria-expanded', String(!collapsed));
+}
+
+function toggleAboutMePanel() {
+  setAboutMeCollapsed(!aboutMeCollapsed);
 }
 
 // Show the compact, non-blocking "memory discovered" toast. It uses its own
@@ -3166,7 +3643,7 @@ function showPersonalDiscoveryToast(title) {
 function showJournalCompleteToast() {
   if (!personalDiscoveryToast) return;
   personalDiscoveryToastLabel.textContent = 'JOURNAL COMPLETE';
-  personalDiscoveryToastName.textContent = 'All 6 memories discovered';
+  personalDiscoveryToastName.textContent = 'All ' + PERSONAL_FACTS.length + ' memories found — that\'s me!';
   personalDiscoveryToast.classList.remove('hidden');
   personalDiscoveryToast.classList.remove('leaving');
   personalDiscoveryToast.classList.add('showing');
@@ -3177,36 +3654,18 @@ function showJournalCompleteToast() {
   }, 3200);   // a little longer so the player can read it
 }
 
-// Open the journal panel (pauses gameplay via controlMode).
-function openPersonalJournal() {
-  if (!personalJournalPanel) return;
-  journalOpen = true;
-  renderPersonalJournal();
-  updatePersonalJournalCounter();
-  personalJournalPanel.classList.remove('hidden');
-  hideInteractionPrompt();
-}
-
-// Close the journal panel and resume gameplay.
-function closePersonalJournal() {
-  journalOpen = false;
-  if (personalJournalPanel) personalJournalPanel.classList.add('hidden');
-}
-
 // Reset all personal discoveries (called only by restartGame). Free Explore
 // does NOT call this, so discoveries survive into Free Explore.
 function resetPersonalJournal() {
   discoveredFacts.clear();
-  movingBoxInspected = false;   // Phase 3: the moving-box clue resets too
-  journalOpen = false;
-  if (personalJournalPanel) personalJournalPanel.classList.add('hidden');
+  movingBoxInspected = false;   // the moving-box clue resets too
   clearTimeout(personalDiscoveryTimer);
+  clearTimeout(aboutMeHighlightTimer);
   if (personalDiscoveryToast) {
     personalDiscoveryToast.classList.add('hidden');
     personalDiscoveryToast.classList.remove('showing', 'leaving');
   }
-  renderPersonalJournal();
-  updatePersonalJournalCounter();
+  renderAboutMePanel();
 }
 
 // ---------- Phase 3: Always Moving (moving box + island travel) ----------
@@ -4795,10 +5254,12 @@ function restartGame() {
   // does NOT reset it — discoveries are meant to survive into Free Explore.
   resetPersonalJournal();
 
-  // Reset the data terminal back to the start, so the two personal intro
-  // records (COLOR PROFILE / NIGHT LOG) appear again on a fresh run.
+  // Reset the data terminal back to the start, so the personal NIGHT LOG
+  // record appears first again on a fresh run (and the radio is "new" again).
   terminalReadCount = 0;
   terminalMessageIndex = 0;
+  brokenRadioPresses = 0;
+  closeWorkPanel();
 
   // Reset island arrival tracking: the player starts on Robot Island, so it
   // is already "visited"; the other two islands are unvisited.
@@ -4844,16 +5305,19 @@ function restartGame() {
 document.getElementById('restart').addEventListener('click', restartGame);
 document.getElementById('dialogue-close').addEventListener('click', closeDialogue);
 document.getElementById('terminal-close').addEventListener('click', closeTerminal);
+document.getElementById('work-close').addEventListener('click', closeWorkPanel);
 document.getElementById('terminal-next').addEventListener('click', showNextTerminalMessage);
 document.getElementById('objectives-toggle').addEventListener('click', toggleObjectives);
 if (welcomeStartBtn) welcomeStartBtn.addEventListener('click', hideWelcome);
 if (freeExploreBtn) freeExploreBtn.addEventListener('click', enterFreeExplore);
-if (personalJournalButton) personalJournalButton.addEventListener('click', function () {
-  if (journalOpen) closePersonalJournal();
-  else if (!isWelcomeOpen() && !isCompletionScreenOpen() &&
-           !dialogueOpen && !terminalOpen) openPersonalJournal();
-});
-if (personalJournalCloseBtn) personalJournalCloseBtn.addEventListener('click', closePersonalJournal);
+if (aboutMeToggle) aboutMeToggle.addEventListener('click', toggleAboutMePanel);
+
+// Build the About Me panel once at start. On small or short screens it
+// starts folded into a tab so it never crowds the game.
+renderAboutMePanel();
+if (window.matchMedia('(max-width: 760px), (max-height: 560px)').matches) {
+  setAboutMeCollapsed(true);
+}
 
 window.addEventListener('resize', function () {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -4873,6 +5337,7 @@ function gameLoop() {
   updatePlayerAnimations();           // pick idle / walk / interact for the robot
   followWithCamera();
   animateCrystals();
+  animateMemoryProps();               // giant blue crystal + broken radio
   checkForCrystals();
   animateWorld();
   updateChests();                    // animate chests opening + particle bursts

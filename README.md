@@ -1,7 +1,7 @@
 # ROBOT DREAM ISLAND — 技术说明书
 
 > 面向对象：接手的工程师，以及需要快速建立上下文的 AI 助手。
-> 快照日期：2026-12-02（`game.js` 4894 行 / `style.css` 1164 行 / `index.html` 250 行 / `models/model-library.js` 540 行）
+> 快照日期：2026-12-09（`game.js` 4911 行 / `style.css` 1164 行 / `index.html` 250 行 / `models/model-library.js` 540 行）
 > 建议阅读路径：**§0 速览 → §2 文件地图 → §6 每帧循环 → §8 不变量**。只想改数值看 §3 和 §9；要改玩法看 §7。
 
 ---
@@ -60,7 +60,7 @@ node --check models/model-library.js
 | `lib/GLTFLoader.js` | — | 由 three@0.149.0 官方 loader 改写为传统脚本，末尾 `THREE.GLTFLoader = GLTFLoader` | 3 |
 | `models/model-library.js` | 540 | 模型配置 + 加载缓存 + 实例克隆 + 动画 tick + 释放 | 4 |
 | `models/*.glb` | — | 美术资源：水晶、玩家机器人 | 运行时按需 |
-| `game.js` | 4894 | 世界构建、状态、输入、任务、个人记忆日志、UI 联动、渲染循环 | 5（最后） |
+| `game.js` | 4911 | 世界构建、状态、输入、任务、个人记忆日志、UI 联动、渲染循环 | 5（最后） |
 
 **脚本顺序不可调换**：`game.js` 在解析阶段就会访问 `THREE`、`THREE.GLTFLoader`，`ModelLibrary` 则要求 `THREE` 已存在。
 
@@ -72,15 +72,15 @@ node --check models/model-library.js
 |---|---|---|
 | `[CUSTOMIZE] 1. SETTINGS` | 28 | `CONFIG`（数值）、`COLORS`（配色） |
 | `[CUSTOMIZE] 2. WHERE THINGS GO` | 107 | 所有 `*_SPOTS` 布局数组、`ISLAND_LAYOUT`、`NPC_DIALOGUE`、`PERSONAL_FACTS` |
-| `[CUSTOMIZE] 3. HOW THINGS LOOK` | 292 | 所有 `makeXxx()` 建模函数（纯几何体拼装），含 `createRobotNPC` / `makeNightClock` / `makeMovingBoxScene` |
-| `[GAME CODE] 4. THINGS THE GAME REMEMBERS` | 2081 | 全局状态、DOM 引用、`controlMode()` |
-| `[GAME CODE] 5 / 5b` | 2262 / 2310 | 场景/相机/灯光；bloom 后处理 |
-| `[GAME CODE] 6. BUILD THE ISLAND` | 2400 | `buildWorld()`：把一切放进场景 |
-| `[GAME CODE] 7 / 7b` | 2705 / 2851 | 键盘、行走碰撞；交互系统（含数据终端、NPC 对话） |
-| `[GAME CODE] 8` | 4456 | 相机跟随、水晶、粒子爆发 |
-| `[GAME CODE] 9` | 4719 | `restartGame()`、事件绑定、`gameLoop()`、启动 |
+| `[CUSTOMIZE] 3. HOW THINGS LOOK` | 309 | 所有 `makeXxx()` 建模函数（纯几何体拼装），含 `createRobotNPC` / `makeNightClock` / `makeMovingBoxScene` |
+| `[GAME CODE] 4. THINGS THE GAME REMEMBERS` | 2098 | 全局状态、DOM 引用、`controlMode()` |
+| `[GAME CODE] 5 / 5b` | 2279 / 2327 | 场景/相机/灯光；bloom 后处理 |
+| `[GAME CODE] 6. BUILD THE ISLAND` | 2417 | `buildWorld()`：把一切放进场景 |
+| `[GAME CODE] 7 / 7b` | 2722 / 2868 | 键盘、行走碰撞；交互系统（含数据终端、NPC 对话） |
+| `[GAME CODE] 8` | 4473 | 相机跟随、水晶、粒子爆发 |
+| `[GAME CODE] 9` | 4736 | `restartGame()`、事件绑定、`gameLoop()`、启动 |
 
-> 行号会随改动漂移，**以函数名为准**（`grep -n "^function 名字" game.js`）。个人记忆日志相关的函数集中在 `[GAME CODE] 7b` 之后（`discoverPersonalFact` / `renderPersonalJournal` / `checkMovingMemoryDiscovery` 等，见 §7.9）。
+> 行号会随改动漂移，**以函数名为准**（`grep -n "^function 名字" game.js`）。个人记忆日志相关的函数集中在 `[GAME CODE] 7b` 之后（`discoverPersonalFact` / `renderAboutMePanel` / `checkMovingMemoryDiscovery` 等，见 §7.9）。
 
 ---
 
@@ -124,6 +124,8 @@ node --check models/model-library.js
 | `RESEARCH_CRYSTAL_SPOTS` / `ENERGY_CRYSTAL_SPOTS` | `[x, z, size]`（相对岛心） | 4 / 4 | 移动岛屿时自动跟随 |
 
 岛屿间距离约 100 单位，这是为了让玩家在出生点就能看见另外两座岛，从而自然地选择"飞过去"。
+
+> **水晶与碰撞圈的关系（改坐标前必看）**：`checkForCrystals()` 用 2D 距离 < `crystalPickupDistance`(1.5) 判定拾取，而 `obstacles` 会把玩家推到碰撞圈**外**。所以水晶必须离任何 `obstacles` 圆心 ≥ `r + 1.5`，否则玩家永远走不到。Energy 岛中心反应堆是 `r = 3.0`，因此该岛的 4 颗水晶离岛心必须 ≥ 4.5（现布局取 5.8~6.1）；Research 岛的研究站是 `r = 2.4` 且本体是 3.0×2.6 的盒子，水晶不要落在 `x ∈ [-1.5, 1.5] / z ∈ [-2.3, 0.3]`（相对岛心）里。
 
 ---
 
@@ -420,27 +422,29 @@ game.js
 - mixer 只创建一次（`setupPlayerAnimations`），每帧 `update(min(dt, 0.1))`。
 - `playerModelReady === false` 时，盒子机器人保留，并且继续做手写的弹跳/摆腿；置 true 后这些假动作关闭。
 
-### 7.9 个人记忆日志（Personal Memory Journal，Phase 1–4）
+### 7.9 个人记忆 + 左侧「About Me」面板（Personal Memory，Phase 1–5）
 
-一条**与七目标任务、能量系统完全独立**的副线：玩家在探索中逐步发现六条关于创作者的私人记忆。它有自己的状态、自己的通知 timer、自己的面板，绝不碰 `addEnergy` 或 `missionObjective`。
+一条**与七目标任务、能量系统完全独立**的副线。Phase 5（2026-12-09）起，原来的「MY STORY」按钮 + 弹窗日志被替换为**左侧常驻的半透明 About Me 面板**：六条特质做成六张**个人标签卡**。未发现时卡片是 **Locked**（🔒、虚线、斜纹底，不显示任何内容，悬停只给一句寻找提示 `hint`）；在世界里发现后，卡片翻转解锁，显示图标 + 标题 + 一句话，并带上自己的插画细节（`theme`：猫耳+爪印、天线+电路、流动蓝色+星光、月亮夜空、纸箱+散落小物、被划掉的音符；`deco`：卡上的三个小装饰符号），悬停/点击展开详细描述。面板不暂停游戏，M 键或点击标题折叠/展开；宽度 ≤760px 或高度 ≤560px 时默认折叠成小圆标。
 
-**数据配置**（`PERSONAL_FACTS`，`game.js` 顶部 `[CUSTOMIZE]` 区）：
+**数据配置**（`PERSONAL_FACTS`，`game.js` 顶部 `[CUSTOMIZE]` 区，面板唯一数据源）：字段 `id / title / icon / short / desc / hint / theme / deco`。每个 `theme` 对应 `style.css` 里 `THEMED TAG CARDS` 区的一个 `.theme-<name>` 样式块。
 
 | # | id | 图标 | 触发方式 |
 |---|---|---|---|
 | 1 | `cat_personality` | 🐱 | Guide NPC 对话（`NPC_DIALOGUE.guide.fact`） |
 | 2 | `robot_lover` | 🤖 | Research NPC 对话（`NPC_DIALOGUE.research.fact`） |
-| 3 | `blue_lover` | 💙 | 终端记录 COLOR PROFILE（`TERMINAL_INTRO[0].fact`） |
-| 4 | `night_owl` | 🌙 | 终端记录 NIGHT LOG（`TERMINAL_INTRO[1].fact`） |
+| 3 | `blue_lover` | 💙 | 检查 Robot 岛左后方的**巨大蓝色水晶**（`GIANT_CRYSTAL_SPOT`，`inspectGiantBlueCrystal()`） |
+| 4 | `night_owl` | 🌙 | 数据终端第一条记录 NIGHT LOG（`TERMINAL_INTRO[0].fact`） |
 | 5 | `always_moving` | 📦 | 检查搬家箱 **且** 访问过非 Robot 岛（双条件，见下） |
-| 6 | `not_music_person` | 🎵 | 终端记录 AUDIO ARCHIVE（`TERMINAL_INTRO[2].fact`） |
+| 6 | `not_music_person` | 🎵 | 按起点旁传送门边的**坏收音机**（`BROKEN_RADIO_SPOT`，`pressBrokenRadio()`；怎么按都没有音乐） |
+| 7 | `research_work` | 🐟 | Research 岛上的**研究展示缸**（`WORK_TANK_SPOT`，`inspectWorkTank()`），弹出作品照片 + 介绍；这是带 `special/opensWork` 的**精选作品卡**，解锁后卡片里有 "View my work ▸" 按钮可再次打开 |
 
 **核心函数**：
 
-- `discoverPersonalFact(factId)` —— 唯一解锁入口，**幂等**（`Set.has` 早退）、未知 id 静默忽略、更新日志+计数器+toast、不碰能量/任务。第 6 个事实首次解锁时改用 `showJournalCompleteToast()`（"JOURNAL COMPLETE"，3200ms）。
-- `renderPersonalJournal()` / `updatePersonalJournalCounter()` —— 渲染 6 个槽位与 `n/6` 计数；**锁定事实的 desc 绝不渲染**（只显示 "Locked Memory"）。6/6 时额外显示 `#personal-journal-final` 收尾文案。
-- `openPersonalJournal()` / `closePersonalJournal()` —— 通过 `controlMode()` 里 `if (journalOpen) return 'dialogue'` 暂停移动；按钮在**右下角**（避开飞行/能量/任务/目标 HUD），M 键开关。
+- `discoverPersonalFact(factId)` —— 唯一解锁入口，**幂等**、未知 id 静默忽略；调用 `renderAboutMePanel(factId)` 点亮对应行（短暂紫色高光，若面板折叠则自动展开）并弹 toast；不碰能量/任务。最后一条首次解锁时改用 `showJournalCompleteToast()`。
+- `renderAboutMePanel(justFoundId?)` —— 按 `PERSONAL_FACTS` 生成所有行、更新「Found in the world n / 6」计数，全部找到时显示 `#about-me-final` 收尾文案。
+- `setAboutMeCollapsed(bool)` / `toggleAboutMePanel()` —— 折叠/展开（M 键、标题按钮）。面板**不接入** `controlMode()`，因为它不阻挡操作。
 - `showPersonalDiscoveryToast()` —— 独立通知，用 `personalDiscoveryTimer`（**不与** objective 的两个 timer 共用）。
+- 样式在 `style.css` 的 `ABOUT ME PANEL` 区，`--about-width` 控制宽度。
 
 **always_moving 的双条件**（Phase 3，说明"发现顺序无关"）：
 
@@ -454,7 +458,18 @@ checkMovingMemoryDiscovery():
 
 在**两处**调用：① `inspectMovingBox()` 末尾（看箱子后）；② `onArriveIsland()` 首次到达分支（到新岛后）。因此"先看箱后飞"和"先飞后看箱"都能解锁。`inspectMovingBox()` 复用现有 dialogue 面板显示台词，设 `dialogueOpen=true` 以暂停操作、走现有 `closeDialogue()`。
 
-**数据终端的三条固定记录**（`TERMINAL_INTRO`）：终端消息被拆成两部分——`TERMINAL_INTRO`（3 条个人记录，**固定按序先出**）和 `TERMINAL_MESSAGES`（10 条趣味消息，之后随机）。`showNextTerminalMessage()` 用 `terminalReadCount < TERMINAL_INTRO.length` 判断是否仍在 intro 阶段；`terminalReadCount` / `terminalMessageIndex` 在 `restartGame()` 里归零。
+**数据终端的固定记录**（`TERMINAL_INTRO`）：现在只剩 1 条个人记录 NIGHT LOG，**固定第一条出现**；之后是 `TERMINAL_MESSAGES` 的 10 条趣味消息随机出。`terminalReadCount` / `terminalMessageIndex` 在 `restartGame()` 里归零。
+
+**记忆道具**（2026-12-09 新增，让三条记忆分散到不同地点）：
+- 巨大蓝色水晶 `makeGiantBlueCrystal()`：复用同款 `crystal` 模型，`fitHeight` 放大到 5.1 并用 `tint/glow` 调成深蓝，悬浮在发光底座上缓慢旋转；**不是**可拾取水晶（不在 `crystals` 数组里）。碰撞半径 1.8，交互距离 3.6。
+- 坏收音机 `makeBrokenRadio()`：木箱 + 歪着的收音机 + 弯天线 + 有气无力闪烁的红灯。每按一次会抖一下（`userData.shake`），第一次按显示带记忆的文案并解锁，之后循环几句"还是没声音"（`BROKEN_RADIO_LINES`）。`brokenRadioPresses` 在 `restartGame()` 归零。
+- 两个道具都复用现有 dialogue 面板（`showPropMessage()`），动画在 `animateMemoryProps()`（`gameLoop` 中调用）。
+
+**MY WORK 作品展示**（2026-12-09 新增）：
+- 数据在 `game.js` 的 `MY_WORK`（标题、标签、英文介绍、照片路径），照片在 `images/bionic-fish-tail.jpg`（原图 HEIC 已转成 1400px JPG）。
+- `makeWorkTank()`：底座 + 透明玻璃缸 + "水" + 全息鱼尾（`THREE.Shape` 叉形尾鳍 + 紫色底座，左右摆动）+ 上升气泡；放在 Research 岛相对坐标 `WORK_TANK_SPOT`。
+- 弹窗 `#work-panel`（`openWorkPanel()` / `closeWorkPanel()`，状态 `workOpen`）已接入 `controlMode()`，E / Esc / Close 关闭，`restartGame()` 会关掉它。小屏下照片和文字改为上下排列。
+- 想换作品：替换 `images/` 里的照片并改 `MY_WORK` 即可。
 
 **环境装饰**（非玩法系统，Phase 2/3）：`makeNightClock(x, z, timeText)` 用 canvas 纹理显示**固定**时间（`11:58 PM` / `1:26 AM` / `2:47 AM`），不是实时钟、不读玩家电脑时间；`makeMovingBoxScene(x, z)` 在悬浮艇旁摆一组货箱 + "NEW HOME?" 标志 + 纪念物，主箱组可交互。
 
@@ -481,14 +496,16 @@ checkMovingMemoryDiscovery():
 8. 动画必须用 `AnimationMixer` + `dt`，禁止在循环里 `new` mixer 或按帧累加固定值。
 9. 模型加载失败必须"降级到占位物"，不能抛异常中断 `buildWorld()`。
 10. 两个通知 timer 不可合并（见 §7.7）。
-11. 个人记忆解锁只能走 `discoverPersonalFact()`，且不得在里面碰 `energy` / `missionObjective`；锁定事实的 `desc` 不得在未发现时渲染。
+11. 个人记忆解锁只能走 `discoverPersonalFact()`，且不得在里面碰 `energy` / `missionObjective`。About Me 面板的内容只来自 `PERSONAL_FACTS`，不要在 HTML 或别处重复写特质文字；未发现的卡片不得渲染 `title / short / desc`。
 12. 个人记忆的 reset 只在 `restartGame()`（经 `resetPersonalJournal()`），`enterFreeExplore()` 必须保留发现；不得新增 `localStorage`。
+13. 任何"可拾取物"的坐标都必须离 `obstacles` 圆心 ≥ `r + crystalPickupDistance`，否则玩家被碰撞推在外面、永远捡不到（2026-12-09 修过 Energy 岛反应堆里的两颗水晶）。
 
 ---
 
 ## 9. 常见改动配方
 
 **加一颗水晶**：往 `CRYSTAL_SPOTS` 追加 `[x, z, size]`。`totalLabel` 会自动更新。
+> 放之前先确认它**不在障碍物碰撞圈里**（见 §3.2 的提示）：离每个 `obstacles` 圆心至少 `r + 1.5`，否则这颗水晶会"嵌"在建筑/反应堆里且永远收不到。
 
 **加一座岛**：
 1. `ISLAND_LAYOUT` 追加 `[x, z, radius, 'Name']`；
@@ -498,13 +515,13 @@ checkMovingMemoryDiscovery():
 
 **加一个 NPC**：`NPC_SPOTS` 追加 `[x, z, 'guide']`，并在 `NPC_DIALOGUE` 加同名条目（`lines` 是数组，会顺序显示）。
 
-**加一条个人事实**（复用现有 Journal，不新建面板）：
-1. `PERSONAL_FACTS` 追加 `{ id, title, icon, desc }`（锁定占位先给 `icon:'?'`、`desc` 写占位文案）；
+**加一条个人事实**（复用左侧 About Me 面板，不新建面板）：
+1. `PERSONAL_FACTS` 追加 `{ id, title, icon, short, desc, hint }`，面板会自动多出一行；
 2. 选一个触发点，在对应处调用 `discoverPersonalFact(id)`：
    - NPC 对话 → 给 `NPC_DIALOGUE[type]` 加 `fact: 'id'`；
    - 终端记录 → 往 `TERMINAL_INTRO`（固定先出）或 `TERMINAL_MESSAGES`（随机）加 `{ title, text, fact }`；
    - 环境触发 → 复用 `discoverPersonalFact` + 现有事件（如 `onArriveIsland` / 交互回调），必要时仿 `checkMovingMemoryDiscovery()` 做多条件；
-3. 计数与收尾文案（6/6）由 `updatePersonalJournalCounter()` / `renderPersonalJournal()` 自动处理，无需额外代码。
+3. 计数与收尾文案由 `renderAboutMePanel()` 自动处理，无需额外代码。
 
 **加一个自定义模型**：把 `.glb` 放进 `models/`，在 `MODEL_CONFIG` 加条目，然后：
 ```js
@@ -589,7 +606,7 @@ spawnModel('tree', { x: 6, z: -4, collide: 1.2, rotationDeg: { y: 45 } });
 | `treasure-island-v7-stage5-hovercraft` | 2243 | Stage 5：可驾驶悬浮艇 |
 | `treasure-island-v8-stage6-islands` | 2725 | Stage 6：三岛世界 + 传送门（`createFloatingIsland` / `makePortal` / `teleportTo`）+ 数据终端面板 |
 | `treasure-island-v9-flight-WIP-backup` | 3069 | 无缝飞行的 WIP 备份（`moveVehicle` / `findLandingIsland` / `recoverVehicle`）；自动降落与降落台尚未加入 |
-| **当前 `treasure-island/`** | **4894** | 任务系统、通知队列、统一岛屿到达、GLB 模型管线、动画机器人、**个人记忆日志（六事实）** |
+| **当前 `Sample project-Robot island/`** | **4911** | 任务系统、通知队列、统一岛屿到达、GLB 模型管线、动画机器人、**个人记忆日志（六事实）** |
 
 三个阶段看这条曲线：
 
@@ -597,10 +614,10 @@ spawnModel('tree', { x: 6, z: -4, collide: 1.2, rotationDeg: { y: 45 } });
 
 **② 玩法堆积期（v3–v8，1476 → 2725）**：每个 Stage 引入一个新系统，但都遵守同一套接入方式：几何体工厂 + 布局数组 + `registerInteractable`。因此后期的箱、NPC、船、门可以共存而不互相污染。
 
-**③ 系统整合期（v9 → 当前，3069 → 4894）**：重点从"加内容"转为"连接与收敛"，然后再叠一层"叙事"。分两波：
+**③ 系统整合期（v9 → 当前，3069 → 4911）**：重点从"加内容"转为"连接与收敛"，然后再叠一层"叙事"。分两波：
 
 - **任务/反馈/空间/资源四层**（v9 → 4301）：任务层（7 目标、`addEnergy` 唯一漏斗）、反馈层（顶部队列提示 + 结算屏双出口）、空间层（`onArriveIsland` 统一到达、Energy 岛整体隐藏）、资源层（GLTFLoader + `MODEL_CONFIG` + 动画机器人，占位物兜底）。
-- **个人探索叙事层（Phase 1–4，4301 → 4894）**：在不碰任务与能量系统的前提下，新增一套**独立的「个人记忆日志」副线**——六条关于创作者的事实，通过 NPC 对话、数据终端记录、搬家箱 + 跨岛探索逐步解锁，最后 6/6 时给一段收尾文案。期间还顺手做了两处美术/布局打磨：Research Robot 从 Robot 岛挪到 Research 岛并重建了更精致的建模（圆润躯干、胸甲、手臂、全息环、发光脚）。
+- **个人探索叙事层（Phase 1–4，4301 → 4911）**：在不碰任务与能量系统的前提下，新增一套**独立的「个人记忆日志」副线**——六条关于创作者的事实，通过 NPC 对话、数据终端记录、搬家箱 + 跨岛探索逐步解锁，最后 6/6 时给一段收尾文案。期间还顺手做了两处美术/布局打磨：Research Robot 从 Robot 岛挪到 Research 岛并重建了更精致的建模（圆润躯干、胸甲、手臂、全息环、发光脚）。最后还修了一处坐标 bug：Energy 岛反应堆碰撞圈（r=3.0）内的两颗水晶永远收不到，已重新排布到岛心外 6 单位的南侧弧形上。
 
 这条路径的代价也很明确：所有系统最终压在一个近 4900 行的文件里（见 §11.2）。下一步若要继续扩展，优先做模块拆分与行走 `dt` 迁移，而不是继续加内容。
 

@@ -314,6 +314,7 @@ kbd {
   font-size: 18px;
   line-height: 1.5;
   color: var(--ink);
+  white-space: pre-line;          /* lets messages use \n line breaks */
 }
 
 .dialogue-card button {
@@ -873,201 +874,512 @@ kbd {
 .win .card { border-color: var(--cyan); }
 
 /* =============================================================
-   PERSONAL MEMORY JOURNAL (Phase 1 — Meet the Creator)
-   A small collectible side-system, visually consistent with the
-   blue holographic UI but kept fully separate from the mission.
-   All classes/ids are prefixed with "personal-" to avoid clashes.
+   [ CUSTOMIZE ] ABOUT ME PANEL (left side, always visible)
+   A small frosted-glass panel in the same blue holographic style as
+   the rest of the HUD. It sits in the middle of the left edge, between
+   the flight HUD (top-left) and the OBJECTIVES toggle (bottom-left),
+   so it never covers the robot, which stays in the centre of the view.
+   Change --about-width to make it wider or narrower.
    ============================================================= */
-
-/* The "MY STORY" button — bottom-right corner (the bottom-left is taken by
-   the OBJECTIVES toggle, top-left by the flight HUD, top-right by the energy
-   and mission HUD). This keeps it out of every existing HUD element. */
-.personal-journal-button {
+.about-me-panel {
+  --about-width: 236px;
   position: fixed;
-  bottom: 14px;
-  right: 14px;
-  z-index: 13;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 12;
+  width: var(--about-width);
+  max-width: calc(100vw - 28px);
+  max-height: calc(100vh - 220px);   /* leaves room for the HUD above/below */
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(20, 44, 82, 0.42), rgba(8, 14, 30, 0.38));
+  border: 1px solid rgba(0, 229, 255, 0.32);
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.16), 0 8px 26px rgba(0, 0, 0, 0.35),
+              inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  backdrop-filter: blur(10px) saturate(130%);
+  overflow: hidden;
+  animation: about-me-in 0.6s ease both, about-me-breathe 6s ease-in-out 0.6s infinite;
+  transition: width 0.3s ease, border-radius 0.3s ease;
+}
+
+/* The header doubles as the collapse button. It overrides the big
+   cyan game-button style used elsewhere. */
+.about-me-toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  border: 1px solid var(--card-border);
-  border-radius: 999px;
-  background: rgba(8, 14, 30, 0.78);
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 11px 14px 9px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--ink);
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+.about-me-toggle:active { transform: none; box-shadow: none; }
+
+.about-me-toggle-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 229, 255, 0.6);
+  color: var(--cyan);
+  font-size: 13px;
+  text-shadow: var(--glow);
+}
+
+.about-me-heading { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+
+.about-me-eyebrow {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 2.5px;
+  color: var(--cyan);
+}
+
+.about-me-name {
+  font-size: 12px;
+  color: var(--soft-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.about-me-arrow {
+  color: var(--soft-ink);
+  font-size: 18px;
+  line-height: 1;
+  transition: transform 0.3s ease;
+}
+
+.about-me-body {
+  padding: 0 10px 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.about-me-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* One trait = one small personal TAG CARD: icon + title + one short line,
+   with a little punched "tag hole" on the right. Unlocked cards get their
+   own illustration from a .theme-<name> class (see THEMED TAG CARDS below). */
+.about-me-list { gap: 7px; }
+
+.about-me-item {
+  --tag: 0, 229, 255;                 /* the card's accent colour (r, g, b) */
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 22px 8px 8px;
+  border-radius: 12px 16px 16px 12px;
+  background: linear-gradient(120deg, rgba(var(--tag), 0.16), rgba(var(--tag), 0.04));
+  border: 1px solid rgba(var(--tag), 0.38);
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+/* the little hole of a gift / luggage tag */
+.about-me-item::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: rgba(5, 10, 24, 0.7);
+  border: 1px solid rgba(var(--tag), 0.55);
+}
+
+.about-me-item.found:hover,
+.about-me-item.found:focus-visible,
+.about-me-item.found.open {
+  transform: translateX(3px) rotate(-0.6deg);
+  border-color: rgba(var(--tag), 0.8);
+  box-shadow: 0 0 14px rgba(var(--tag), 0.35);
+}
+
+/* LOCKED: a dim, dashed, unreadable card. Only a hint shows on hover. */
+.about-me-item.locked {
+  --tag: 120, 140, 170;
+  background: repeating-linear-gradient(135deg, rgba(20, 32, 54, 0.55) 0 6px, rgba(14, 24, 42, 0.55) 6px 12px);
+  border-style: dashed;
+  opacity: 0.8;
+}
+.about-me-item.locked:hover,
+.about-me-item.locked:focus-visible,
+.about-me-item.locked.open { opacity: 1; border-color: rgba(200, 166, 255, 0.6); }
+.about-me-item.locked .about-me-icon { animation: none; filter: grayscale(1); opacity: 0.7; }
+.about-me-item.locked .about-me-title { color: #6f84a6; letter-spacing: 1px; }
+.about-me-item.locked .about-me-short { color: #55698a; font-style: italic; }
+
+.about-me-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  position: relative;
+  z-index: 1;
+  background: rgba(5, 10, 24, 0.45);
+  border: 1px solid rgba(var(--tag), 0.5);
+  font-size: 17px;
+  /* a slow, gentle float; each row is offset a little (set by game.js) */
+  animation: about-me-float 4.5s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -0.7s);
+}
+
+.about-me-item.found .about-me-icon {
+  box-shadow: 0 0 10px rgba(var(--tag), 0.45);
+}
+
+.about-me-text { position: relative; z-index: 1; min-width: 0; flex: 1; }
+
+.about-me-title {
+  margin: 0;
   font-size: 13px;
   font-weight: bold;
-  letter-spacing: 1.5px;
-  cursor: pointer;
-  box-shadow: var(--shadow);
-  pointer-events: auto;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.personal-journal-button:hover {
-  border-color: var(--cyan);
-  box-shadow: var(--glow);
-}
-
-.personal-journal-button-icon {
-  color: var(--cyan);
-  font-size: 14px;
-}
-
-.personal-journal-button-count {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #0d2740;
-  border: 1px solid var(--purple);
-  color: #c8a6ff;
-  font-size: 11px;
-  letter-spacing: 1px;
-}
-
-/* The journal modal. It sits above the gameplay and pauses the world. */
-.personal-journal-panel {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 22;
-  pointer-events: none;          /* the wrapper lets clicks through... */
-}
-
-.personal-journal-card {
-  pointer-events: auto;          /* ...but the card catches its own clicks */
-  width: 340px;
-  max-width: calc(100vw - 28px);
-  max-height: calc(100vh - 40px);
-  overflow-y: auto;
-  padding: 20px 22px;
-  border-radius: 16px;
-  background: rgba(8, 14, 30, 0.96);
-  border: 1px solid var(--cyan);
-  box-shadow: var(--glow), var(--shadow);
-  text-align: left;
-  animation: terminal-pop 0.22s ease;
-}
-
-.personal-journal-title {
-  margin: 0 0 2px;
-  font-size: 24px;
   color: var(--ink);
 }
 
-.personal-journal-sub {
-  margin: 0 0 14px;
+.about-me-short { color: #55698a; font-style: italic; }
+
+.about-me-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  position: relative;
+  z-index: 1;
+  background: rgba(5, 10, 24, 0.45);
+  border: 1px solid rgba(var(--tag), 0.5);
+  font-size: 17px;
+  /* a slow, gentle float; each row is offset a little (set by game.js) */
+  animation: about-me-float 4.5s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -0.7s);
+}
+
+.about-me-item.found .about-me-icon {
+  box-shadow: 0 0 10px rgba(var(--tag), 0.45);
+}
+
+.about-me-text { position: relative; z-index: 1; min-width: 0; flex: 1; }
+
+.about-me-title {
+  margin: 0;
   font-size: 13px;
-  letter-spacing: 1px;
+  font-weight: bold;
+  color: var(--ink);
+}
+
+.about-me-badge {
+  margin-left: 6px;
+  color: #c8a6ff;
+  font-size: 11px;
+  text-shadow: 0 0 8px rgba(155, 92, 255, 0.8);
+}
+
+.about-me-short {
+  margin: 1px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
   color: var(--soft-ink);
 }
 
-.personal-journal-sub strong { color: var(--cyan); }
-
-.personal-journal-slots {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* The expanded detail: hidden until hover / focus / click, then it fades
+   and slides open smoothly. */
+.about-me-more {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 0.35s ease, opacity 0.3s ease;
 }
 
-/* A single memory row: discovered facts show icon + title + description;
-   locked slots show a dimmed "???" placeholder. */
-.personal-fact {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: rgba(13, 39, 64, 0.35);
-  border: 1px solid var(--card-border);
+.about-me-item:hover .about-me-more,
+.about-me-item:focus-visible .about-me-more,
+.about-me-item.open .about-me-more {
+  max-height: 140px;
+  opacity: 1;
 }
 
-.personal-fact.locked {
-  background: rgba(8, 14, 30, 0.4);
-  border-color: #1d3550;
-}
-
-.personal-fact-icon {
-  flex: 0 0 auto;
-  display: inline-grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: rgba(0, 229, 255, 0.12);
-  border: 1px solid var(--cyan);
-  color: var(--cyan);
-  font-size: 18px;
-}
-
-.personal-fact.locked .personal-fact-icon {
-  border-color: #2a3d5c;
-  color: #3a4d6a;
-  background: rgba(22, 35, 60, 0.5);
-}
-
-.personal-fact-body { min-width: 0; }
-
-.personal-fact-title {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: bold;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  color: var(--cyan);
-}
-
-.personal-fact.locked .personal-fact-title {
-  color: #3a4d6a;
-}
-
-.personal-fact-desc {
-  margin: 0;
-  font-size: 13px;
+.about-me-desc {
+  margin: 5px 0 0;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--ink);
 }
 
-.personal-fact.locked .personal-fact-desc {
-  color: #3a4d6a;
+.about-me-hint {
+  margin: 5px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
   font-style: italic;
+  color: #c8a6ff;
 }
 
-.personal-journal-actions {
-  display: flex;
-  justify-content: center;
-  margin-top: 16px;
+/* A card that was just unlocked flips in and glows for a moment. */
+.about-me-item.just-found {
+  animation: about-me-found 2.4s ease !important;
 }
 
-.personal-journal-actions button {
-  margin-top: 0;
-  padding: 10px 22px;
-  font-size: 16px;
+.about-me-progress {
+  margin: 8px 4px 0;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: var(--soft-ink);
 }
+.about-me-progress strong { color: #c8a6ff; }
 
-/* The warm closing message shown only once all six memories are discovered. */
-.personal-journal-final {
-  margin-top: 18px;
-  padding: 14px 16px;
-  border-radius: 12px;
+.about-me-final {
+  margin: 8px 2px 0;
+  padding: 8px 10px;
+  border-radius: 10px;
   background: rgba(0, 229, 255, 0.08);
-  border: 1px solid rgba(0, 229, 255, 0.35);
-  text-align: center;
+  border: 1px solid rgba(0, 229, 255, 0.3);
 }
-
-.personal-journal-final-line {
-  margin: 0 0 6px;
-  font-size: 17px;
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.personal-journal-final-note {
+.about-me-final-line {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--cyan);
-  opacity: 0.9;
+}
+
+/* Collapsed: only a small round tab stays on screen. */
+.about-me-panel.collapsed {
+  width: 54px;
+  border-radius: 27px;
+}
+.about-me-panel.collapsed .about-me-body,
+.about-me-panel.collapsed .about-me-heading,
+.about-me-panel.collapsed .about-me-arrow { display: none; }
+.about-me-panel.collapsed .about-me-toggle { justify-content: center; padding: 13px 0; }
+.about-me-panel.collapsed .about-me-toggle-icon { width: 28px; height: 28px; }
+
+@keyframes about-me-in {
+  from { opacity: 0; transform: translate(-16px, -50%); }
+  to   { opacity: 1; transform: translate(0, -50%); }
+}
+@keyframes about-me-breathe {
+  0%, 100% { box-shadow: 0 0 14px rgba(0, 229, 255, 0.14), 0 8px 26px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+  50%      { box-shadow: 0 0 22px rgba(0, 229, 255, 0.26), 0 8px 26px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+}
+@keyframes about-me-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-2px); }
+}
+@keyframes about-me-found {
+  0%   { transform: perspective(400px) rotateX(80deg); box-shadow: 0 0 0 rgba(var(--tag), 0); }
+  25%  { transform: perspective(400px) rotateX(0); box-shadow: 0 0 22px rgba(var(--tag), 0.9); }
+  100% { transform: none; box-shadow: 0 0 0 rgba(var(--tag), 0); }
+}
+
+/* =============================================================
+   [ CUSTOMIZE ] THEMED TAG CARDS — one look per personal trait.
+   The theme name comes from PERSONAL_FACTS[].theme in game.js, and
+   .d1 / .d2 / .d3 are the 3 little "deco" glyphs listed there.
+   To add a new trait look: copy one block and change the colours.
+   ============================================================= */
+.about-me-deco { position: absolute; inset: 0; pointer-events: none; }
+.about-me-deco span {
+  position: absolute;
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.55;
+  animation: about-me-twinkle 3.2s ease-in-out infinite;
+}
+.about-me-deco .d1 { right: 22px; top: 5px; }
+.about-me-deco .d2 { right: 34px; bottom: 5px; animation-delay: -1.1s; font-size: 9px; }
+.about-me-deco .d3 { right: 18px; bottom: 6px; animation-delay: -2.2s; font-size: 8px; }
+
+/* 🐱 Cat Personality — soft pink-lilac card, cat ears on the icon, paw prints */
+.about-me-item.theme-cat { --tag: 255, 150, 210; }
+.theme-cat .about-me-icon::before,
+.theme-cat .about-me-icon::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  width: 0; height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 7px solid rgba(255, 150, 210, 0.85);
+}
+.theme-cat .about-me-icon::before { left: 2px; transform: rotate(-18deg); }
+.theme-cat .about-me-icon::after  { right: 2px; transform: rotate(18deg); }
+.theme-cat .about-me-deco span { color: #ffb3e0; }
+.theme-cat .about-me-deco .d1 { transform: rotate(-20deg); }
+.theme-cat .about-me-deco .d2 { transform: rotate(15deg); }
+
+/* 🤖 Robot Lover — circuit-board lines and a blinking antenna light */
+.about-me-item.theme-robot {
+  --tag: 120, 255, 200;
+  background:
+    linear-gradient(90deg, transparent 60%, rgba(120, 255, 200, 0.12) 60% 61%, transparent 61%),
+    linear-gradient(0deg, transparent 45%, rgba(120, 255, 200, 0.10) 45% 47%, transparent 47%),
+    linear-gradient(120deg, rgba(120, 255, 200, 0.14), rgba(120, 255, 200, 0.03));
+}
+.theme-robot .about-me-icon::before {
+  content: "";
+  position: absolute;
+  top: -6px; left: 50%;
+  width: 2px; height: 6px;
+  margin-left: -1px;
+  background: rgba(120, 255, 200, 0.8);
+}
+.theme-robot .about-me-icon::after {
+  content: "";
+  position: absolute;
+  top: -9px; left: 50%;
+  width: 5px; height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: #7affc8;
+  box-shadow: 0 0 6px #7affc8;
+  animation: about-me-blink 1.6s steps(2) infinite;
+}
+.theme-robot .about-me-deco span { color: #7affc8; animation-name: about-me-spin; animation-duration: 8s; animation-timing-function: linear; }
+
+/* 💙 Blue Lover — flowing blue gradient with drifting sparkles */
+.about-me-item.theme-blue {
+  --tag: 80, 170, 255;
+  background: linear-gradient(110deg, rgba(40, 110, 255, 0.28), rgba(0, 229, 255, 0.10), rgba(40, 110, 255, 0.28));
+  background-size: 220% 100%;
+  animation: about-me-flow 7s linear infinite;
+}
+.theme-blue .about-me-deco span { color: #9fd8ff; animation-name: about-me-drift; }
+
+/* 🌙 Night Owl — a little night sky with a moon glow and twinkling stars */
+.about-me-item.theme-night {
+  --tag: 170, 150, 255;
+  background:
+    radial-gradient(circle at 78% 32%, rgba(255, 240, 180, 0.22) 0 7px, transparent 8px),
+    linear-gradient(160deg, rgba(40, 30, 100, 0.55), rgba(10, 14, 40, 0.5));
+}
+.theme-night .about-me-deco span { color: #fff3b0; }
+.theme-night .about-me-deco .d1 { right: 40px; top: 4px; }
+
+/* 📦 Always Moving — cardboard tones, tiny scattered things, dashed route */
+.about-me-item.theme-moving {
+  --tag: 230, 180, 110;
+  background:
+    repeating-linear-gradient(90deg, rgba(230, 180, 110, 0.35) 0 5px, transparent 5px 10px) left bottom / 100% 1px no-repeat,
+    linear-gradient(120deg, rgba(230, 180, 110, 0.18), rgba(230, 180, 110, 0.04));
+}
+.theme-moving .about-me-deco span { opacity: 0.6; animation-name: about-me-bob; }
+.theme-moving .about-me-deco .d1 { transform: rotate(-12deg); }
+.theme-moving .about-me-deco .d2 { transform: rotate(20deg); }
+.theme-moving .about-me-deco .d3 { transform: rotate(-30deg); }
+
+/* 🎵 Not a Music Person — quiet notes drifting away, softly crossed out */
+.about-me-item.theme-music { --tag: 255, 200, 120; }
+.theme-music .about-me-deco span {
+  color: #ffd27a;
+  text-decoration: line-through;
+  animation-name: about-me-float-away;
+  animation-duration: 4s;
+}
+
+/* 🐟 My Research Work — a FEATURED card: a little bigger, ocean-to-violet
+   gradient (like the real tail's purple mount), with rising bubbles. */
+.about-me-item.special { padding-top: 10px; padding-bottom: 10px; }
+.about-me-item.special .about-me-icon { width: 38px; height: 38px; font-size: 20px; }
+.about-me-item.special.locked { border-color: rgba(200, 166, 255, 0.55); }
+.about-me-item.special.locked .about-me-title::before {
+  content: "★ FEATURED WORK";
+  display: block;
+  color: #9b84d6;
+  font-size: 9px;
+  letter-spacing: 2px;
+}
+.about-me-item.theme-research {
+  --tag: 120, 200, 255;
+  background: linear-gradient(135deg, rgba(40, 150, 255, 0.30), rgba(155, 92, 255, 0.30));
+  border-color: rgba(200, 166, 255, 0.75);
+  box-shadow: 0 0 14px rgba(155, 92, 255, 0.3);
+}
+.theme-research .about-me-title::before {
+  content: "FEATURED WORK";
+  display: block;
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: #c8a6ff;
+}
+.theme-research .about-me-deco span { color: #bfeaff; animation-name: about-me-bubble; animation-duration: 3.6s; }
+.theme-research .about-me-deco .d1 { right: 26px; top: auto; bottom: 4px; }
+.theme-research .about-me-deco .d2 { right: 36px; bottom: 4px; }
+.theme-research .about-me-deco .d3 { right: 18px; bottom: 4px; }
+
+.about-me-view {
+  margin: 7px 0 2px;
+  padding: 4px 12px;
+  font-size: 12px;
+  border-radius: 999px;
+  background: rgba(155, 92, 255, 0.85);
+  color: #fff;
+  box-shadow: 0 0 10px rgba(155, 92, 255, 0.5);
+}
+.about-me-view:active { transform: translateY(1px); box-shadow: none; }
+
+@keyframes about-me-bubble {
+  0%   { opacity: 0; translate: 0 0; }
+  30%  { opacity: 0.8; }
+  100% { opacity: 0; translate: 0 -34px; }
+}
+
+@keyframes about-me-twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.8; } }
+@keyframes about-me-blink   { 0% { opacity: 1; } 100% { opacity: 0.2; } }
+@keyframes about-me-spin    { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@keyframes about-me-flow    { from { background-position: 0% 0; } to { background-position: 220% 0; } }
+@keyframes about-me-drift   { 0%, 100% { opacity: 0.3; translate: 0 0; } 50% { opacity: 0.9; translate: -4px -2px; } }
+@keyframes about-me-bob     { 0%, 100% { translate: 0 0; } 50% { translate: 0 -2px; } }
+@keyframes about-me-float-away {
+  0%   { opacity: 0; translate: 0 3px; }
+  40%  { opacity: 0.7; }
+  100% { opacity: 0; translate: 3px -6px; }
+}
+
+/* Respect players who prefer less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .about-me-panel, .about-me-icon, .about-me-item, .about-me-deco span,
+  .theme-robot .about-me-icon::after { animation: none !important; }
+}
+
+/* Very short screens: tighter rows so all traits still fit. */
+@media (max-height: 560px) {
+  .about-me-panel { max-height: calc(100vh - 150px); }
+  .about-me-item { padding: 5px 8px; }
+  .about-me-short { display: none; }
+  .about-me-item:hover .about-me-short,
+  .about-me-item.open .about-me-short { display: block; }
+}
+
+/* Small screens: the panel starts collapsed (game.js), and when opened it
+   floats over the left edge, narrower, so the robot stays visible. */
+@media (max-width: 760px) {
+  .about-me-panel { --about-width: 196px; max-height: calc(100vh - 170px); }
 }
 
 /* The "memory discovered" notification — top-center, compact, non-blocking.
@@ -1134,6 +1446,55 @@ kbd {
   color: #e6d9ff;
 }
 
+/* =============================================================
+   [ CUSTOMIZE ] MY WORK showcase popup (photo + story side by side)
+   ============================================================= */
+.work-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  display: grid;
+  place-items: center;
+  background: rgba(3, 6, 16, 0.55);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.work-card {
+  display: flex;
+  gap: 22px;
+  width: min(820px, calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, rgba(14, 30, 60, 0.96), rgba(16, 12, 40, 0.96));
+  border: 1px solid rgba(200, 166, 255, 0.7);
+  box-shadow: 0 0 26px rgba(155, 92, 255, 0.35), var(--shadow);
+  animation: terminal-pop 0.25s ease;
+}
+.work-photo-wrap {
+  flex: 0 0 46%;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 229, 255, 0.4);
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.2);
+  align-self: flex-start;
+}
+.work-photo { display: block; width: 100%; height: auto; }
+.work-info { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; }
+.work-info .eyebrow { color: #c8a6ff; margin: 0 0 4px; }
+.work-title { margin: 0 0 6px; font-size: 26px; color: var(--ink); }
+.work-tags { margin: 0 0 12px; font-size: 12px; letter-spacing: 0.5px; color: var(--cyan); }
+.work-text { margin: 0 0 14px; font-size: 15px; line-height: 1.6; color: var(--ink); }
+.work-info button { align-self: flex-start; margin-top: auto; padding: 10px 24px; font-size: 16px; }
+
+@media (max-width: 640px) {
+  .work-card { flex-direction: column; gap: 14px; }
+  .work-photo-wrap { flex-basis: auto; max-height: 40vh; }
+  .work-photo { max-height: 40vh; object-fit: cover; }
+  .work-title { font-size: 22px; }
+}
+
 button {
   margin-top: 12px;
   padding: 12px 26px;
@@ -1160,5 +1521,4 @@ button:active { transform: translateY(3px); box-shadow: 0 2px 0 #00a6c4, var(--g
   .welcome-card { max-width: 92vw; min-width: 0; }
   .win-card { padding: 22px 20px; }
   .objective-toast { max-width: calc(100vw - 24px); }
-  .personal-journal-card { width: calc(100vw - 28px); }
 }
