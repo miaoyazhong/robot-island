@@ -399,13 +399,32 @@ game.js
 | `useAnimations` | `true` = 自动循环第一个 clip；玩家机器人用 `false`（自己管） |
 | `unique` | 骨骼模型必须 `true`，否则多实例共享骨架会互相拉扯 |
 | `collide` / `interactive` | 仅 `spawnModel()` 使用 |
+| `trueColors` | `true` = 贴图按画的颜色显示（修"自己的角色太暗"，见下方 7.8.1） |
+| `envLight` | `0~1.5`，四周柔和白色"摄影棚"光，接近 Blender/Tripo 预览的光照；需 `ModelLibrary.setRenderer(renderer)`（`game.js` 已调用） |
+| `selfLight` | `0~0.5`，贴图自发一点光，夜景再暗也不会变黑，并让贴图里的粉色灯光显出来 |
 
 当前两个条目：
 
 | 名称 | 文件 | 关键设置 | 备注 |
 |---|---|---|---|
 | `crystal` | `Crystal by iPoly3D - WzWPKHFMkL.glb` | `fitHeight 1.75`（实例再按 `1.7 * size` 覆盖）、`anchor center`、`unique false` | 多实例共享几何体与材质 |
-| `robot` | `robot.glb` | `fitHeight 2.7`、`anchor bottom`、`rotationDeg.y 180`、`useAnimations false`、`unique true` | 节点内部缩放为 100，原点在身体中部 |
+| `robot` | `robot.glb` | `fitHeight 2.7`、`anchor bottom`、`rotationDeg.y 180`、`useAnimations false`、`unique true`、`trueColors true`、`envLight 0.9`、`selfLight 0.12` | 节点内部缩放为 100，原点在身体中部 |
+
+#### 7.8.1 角色太暗（2026-12-10 修复）
+
+**现象**：放进自己的角色（Tripo/Blender 导出的 .glb）后，游戏里几乎是一团深蓝黑色，跟建模软件里银白 + 藏青 + 粉色灯光的样子差很多。
+
+**原因**（三个叠加）：
+
+1. 本游戏用 three r149 的**旧色彩管线**：`renderer.outputEncoding` 是默认的 Linear，且 bloom 自定义 shader 直接输出，不做 sRGB 转换和色调映射。场景里所有手挑的 hex 颜色都是按这个管线调的。
+2. GLTFLoader 会把 baseColor 贴图标记成 `sRGBEncoding`，于是贴图先被"解码变暗"一次，却没有在输出时"编码变亮"回去 → 中间灰几乎变黑。
+3. 场景灯光全是蓝紫色夜光（月光 0x9fb8ff、半球光偏蓝），又没有环境贴图，PBR 材质只剩一点蓝光。
+
+**修法**（只改模型自己，岛上其它东西一点不变）：在 `MODEL_CONFIG` 条目里加 `trueColors` / `envLight` / `selfLight`。实现见 `model-library.js` 的 `applyTrueLook()`：贴图改成 Linear（按原样显示）、挂一个程序生成的灰色"摄影棚"环境贴图（`getStudioEnvironment()`，PMREMGenerator，全局只生成一次）、用贴图本身做一点 emissive。
+
+**调节**：还是暗 → 调高 `envLight`（如 1.2）或 `selfLight`（如 0.2）；太亮发白 → 调低。新加的角色 .glb 直接复制 `robot` 条目里这三行即可。
+
+**为什么不直接改成 `outputEncoding = sRGBEncoding`**：那样全场景所有颜色都会变亮发灰，蓝色全息夜景要整体重调，bloom shader 也要改。若以后升级 three.js，再统一迁移到正确的色彩管线（见 §11.8）。
 
 玩家动画状态机（`game.js` 内，模型加载后生效）：
 
@@ -563,6 +582,7 @@ spawnModel('tree', { x: 6, z: -4, collide: 1.2, rotationDeg: { y: 45 } });
 | 锁定期的能量岛可见 | 新物件没进 `energyIslandObjects` | 补 push |
 | 任务卡住不推进 | 判定挂在 `addEnergy` 上，但该行为没走这个入口 | 改为调用 `addEnergy()` 或补 `checkMissionProgress()` |
 | 刷新后模型不出现但游戏正常 | 加载失败静默降级 | 看 `[models] ✗` 的 reason |
+| 自己的角色/模型在游戏里比建模软件暗很多 | 旧色彩管线 + 贴图 sRGB 解码 + 只有蓝色夜光 | `MODEL_CONFIG` 加 `trueColors: true, envLight: 0.9, selfLight: 0.12`（见 7.8.1） |
 
 **手动验收清单**（本仓库没有自动化测试，改完按此走一遍）：
 
@@ -587,7 +607,7 @@ spawnModel('tree', { x: 6, z: -4, collide: 1.2, rotationDeg: { y: 45 } });
 5. **收集/提示判定读的是 `player.position`**，而飞行时玩家被隐藏、位置冻结在登船点。因此停在某颗水晶旁起飞，可能在半空中"吃到"它。优先级低，修法是在 `vehicleMode` 时跳过 `checkForCrystals` / `updateInteraction`。
 6. **`PORTAL_SPOTS` 的相对坐标分支是硬编码的 `index === 2 / 3`**，加到第 5 个门就会错位。
 7. **无自动化测试**，验证依赖控制台日志与手动走查。
-8. `THREE` 为 r149 的 UMD 版本，材质/色彩管理是旧行为（`outputEncoding` 而非 `outputColorSpace`），升级 Three 需要一并检查 bloom 与光照。
+8. `THREE` 为 r149 的 UMD 版本，材质/色彩管理是旧行为（`outputEncoding` 而非 `outputColorSpace`），升级 Three 需要一并检查 bloom 与光照。自定义 GLB 角色目前靠 `trueColors/envLight/selfLight` 单独补光（§7.8.1）。
 
 ---
 

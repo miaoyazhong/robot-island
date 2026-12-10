@@ -64,6 +64,19 @@
        tint            0x66ccff = multiply the material colour (tints the texture)
        glow            0x66ccff = add an emissive glow in this colour
        glowIntensity   strength of the glow (default 0.8)
+
+     LOOK LIKE IN BLENDER  (for your own characters — fixes "too dark")
+       trueColors      true = show the texture colours exactly as painted.
+                       This game uses an old-style colour pipeline (all the
+                       hand-picked hex colours are tuned for it), which makes
+                       imported textures look much darker. This undoes that
+                       for this model only, so the rest of the island is unchanged.
+       envLight        0 – 1.5  soft white "studio" light from every side
+                       (like Blender's viewport lighting). 0 = off.
+                       Needs ModelLibrary.setRenderer(renderer) (game.js does it).
+       selfLight       0 – 0.5  the texture lights itself a little, so dark
+                       night lighting never turns it black. Keeps glowing parts
+                       (e.g. pink lights painted in the texture) visible.
      ====================================================================== */
 
   const MODEL_CONFIG = {
@@ -105,7 +118,14 @@
       castShadow: true,
       receiveShadow: false,
       useAnimations: false,       // game.js runs its own AnimationMixer
-      unique: true                // rigged model → its own skeleton
+      unique: true,               // rigged model → its own skeleton
+
+      // ---- Lighting: make it look like it does in Blender/Tripo ----
+      // Without these the robot turned almost black (see README "角色太暗").
+      // Too bright? lower envLight / selfLight. Too dark? raise them.
+      trueColors: true,           // texture colours exactly as painted
+      envLight: 0.9,              // soft white studio light all around
+      selfLight: 0.12             // tiny self-glow so night never makes it black
     }
 
     // ---- Copy this template for your next model -------------------------
@@ -148,7 +168,10 @@
     materialOverrides: null,
     tint: null,
     glow: null,
-    glowIntensity: 0.8
+    glowIntensity: 0.8,
+    trueColors: false,
+    envLight: 0,
+    selfLight: 0
   };
 
   /* ======================================================================
@@ -241,7 +264,9 @@
   function applyMaterialOptions(root, cfg) {
     const hasOverrides = cfg.materialOverrides &&
       Object.keys(cfg.materialOverrides).length > 0;
-    if (!cfg.tint && !cfg.glow && !hasOverrides) return;   // nothing to do
+    const wantsLook = cfg.trueColors || cfg.envLight > 0 || cfg.selfLight > 0;
+    if (!cfg.tint && !cfg.glow && !hasOverrides && !wantsLook) return;   // nothing to do
+    const env = cfg.envLight > 0 ? getStudioEnvironment() : null;
 
     root.traverse(function (o) {
       if (!o.isMesh || !o.material) return;
@@ -253,11 +278,90 @@
           copy.emissive.set(cfg.glow);
           copy.emissiveIntensity = cfg.glowIntensity;
         }
+        if (wantsLook) applyTrueLook(copy, cfg, env);
         if (hasOverrides) Object.assign(copy, cfg.materialOverrides);
         return copy;
       });
       o.material = Array.isArray(o.material) ? cloned : cloned[0];
     });
+  }
+
+  /* ---------- "Look like Blender" helpers (trueColors / envLight / selfLight)
+     The game renders in three.js' old linear mode (no sRGB output). In that
+     mode a texture marked as sRGB (which GLTFLoader always does) gets
+     darkened twice — mid-greys become almost black. Marking the texture as
+     linear shows its pixels exactly as painted. */
+
+  // Remember one linear copy per texture so clones share it.
+  const linearCopies = new Map();
+  function asPaintedTexture(tex) {
+    if (!tex || tex.encoding === THREE.LinearEncoding) return tex;
+    let copy = linearCopies.get(tex);
+    if (!copy) {
+      copy = tex.clone();
+      copy.encoding = THREE.LinearEncoding;
+      copy.needsUpdate = true;
+      linearCopies.set(tex, copy);
+    }
+    return copy;
+  }
+
+  let studioRenderer = null;
+  let studioEnv = null;
+  function setRenderer(renderer) { studioRenderer = renderer; }
+
+  // A tiny grey "photo studio" (walls + a few bright light panels), turned
+  // into an environment map once. Only models that ask for envLight use it.
+  function getStudioEnvironment() {
+    if (studioEnv || !studioRenderer || !THREE.PMREMGenerator) return studioEnv;
+    try {
+      const room = new THREE.Scene();
+      const walls = new THREE.Mesh(
+        new THREE.BoxGeometry(20, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0x5a5e66, side: THREE.BackSide })
+      );
+      room.add(walls);
+      // [x, y, z, width, height, brightness]
+      const panels = [
+        [0, 9.5, 0, 10, 10, 2.2],     // big soft light from above
+        [-9.5, 3, 4, 8, 6, 1.6],      // key light front-left
+        [9.5, 2, -3, 6, 6, 1.0],      // fill light right
+        [0, 2, 9.5, 8, 5, 1.1]        // light from the front
+      ];
+      panels.forEach(function (p) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+        mat.color.multiplyScalar(p[5]);
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(p[3], p[4]), mat);
+        panel.position.set(p[0], p[1], p[2]);
+        panel.lookAt(0, 0, 0);
+        room.add(panel);
+      });
+      const pmrem = new THREE.PMREMGenerator(studioRenderer);
+      studioEnv = pmrem.fromScene(room, 0.04).texture;
+      pmrem.dispose();
+    } catch (e) {
+      console.warn(TAG + ' could not build the studio light:', e);
+      studioEnv = null;
+    }
+    return studioEnv;
+  }
+
+  function applyTrueLook(mat, cfg, env) {
+    if (cfg.trueColors) {
+      if (mat.map) mat.map = asPaintedTexture(mat.map);
+      if (mat.emissiveMap) mat.emissiveMap = asPaintedTexture(mat.emissiveMap);
+    }
+    if (env && 'envMap' in mat) {
+      mat.envMap = env;
+      mat.envMapIntensity = cfg.envLight;
+    }
+    if (cfg.selfLight > 0 && mat.emissive && !mat.emissiveMap && mat.map) {
+      // The texture itself glows a little (uses its own colours).
+      mat.emissive.setRGB(1, 1, 1);
+      mat.emissiveMap = mat.map;
+      mat.emissiveIntensity = cfg.selfLight;
+    }
+    mat.needsUpdate = true;
   }
 
   /* ======================================================================
@@ -390,7 +494,8 @@
    *
    * options (optional, same names as MODEL_CONFIG):
    *     fitHeight, fitRadius, scale, rotationDeg, yOffset, anchor,
-   *     castShadow, receiveShadow, tint, glow, glowIntensity, materialOverrides
+   *     castShadow, receiveShadow, tint, glow, glowIntensity, materialOverrides,
+   *     trueColors, envLight, selfLight
    */
   function clone(name, options) {
     const entry = cache.get(name);
@@ -527,6 +632,7 @@
 
   global.ModelLibrary = {
     config: MODEL_CONFIG,
+    setRenderer: setRenderer,
     load: load,
     preload: preload,
     clone: clone,

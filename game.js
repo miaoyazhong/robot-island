@@ -2660,6 +2660,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;   // softer, film-like light
 renderer.toneMappingExposure = 1.1;
 document.getElementById('game').appendChild(renderer.domElement);
+// Lets custom models (models/model-library.js) build their soft "studio"
+// light (envLight) so your own characters look like they do in Blender.
+if (window.ModelLibrary) ModelLibrary.setRenderer(renderer);
 
 // A cool blue light from above, like moonlight, plus a soft fill light.
 const moon = new THREE.DirectionalLight(0x9fb8ff, 0.9);
