@@ -113,7 +113,7 @@ node --check models/model-library.js
 | `CRYSTAL_SPOTS` | `[x, z, size]` | 12 | 主岛水晶；`size` 同时决定高度与缩放 |
 | `ROBOT_SPOTS` / `DRONE_SPOTS` | `[x, z]` / `[x, y, z]` | 6 / 5 | 装饰机器人与无人机（不参与交互） |
 | `HOLOGRAM_SPOTS` / `FLOAT_ROCK_SPOTS` | `[x, z]` / `[x, y, z, size]` | 4 / 6 | 全息屏 / 浮石 |
-| `CHEST_SPOTS` | `[x, z, reward]` | 3 | 奖励 10 / 20 / 30 能量 |
+| `CHEST_SPOTS` | `[x, z, reward]` 或 `[x, z, reward, 'hidden']` | 3 | 奖励 10 / 20 / 30 能量；第 2 个是 `'hidden'` 神秘宝箱（见 §7.2.1） |
 | `NPC_SPOTS` | `[x, z, type]` | 2 | `guide`（Robot 岛起点）、`research`（**Research 岛上**，站研究站旁 `[104,-1]`）；对白与 `fact` 在 `NPC_DIALOGUE` |
 | `HOVERCRAFT_SPOT` | `[x, z]` | 1 | 悬浮艇停放点 `[13, 6]` |
 | `MOVING_BOX_SPOT` | `[x, z]` | 1 | 搬家箱群 `[17, 4]`（Phase 3，悬浮艇旁，可交互） |
@@ -256,8 +256,26 @@ handleInteraction() → playPlayerInteract() → info.action(info)
 1. 方向键/WASD 得到 `(dx, dz)`，归一化保证斜向不加速。
 2. `player.rotation.y = atan2(-dx, -dz)`（模型朝向 -Z）。
 3. 边界：以**当前岛心**为圆心，半径 `min(CONFIG.walkLimit, 岛半径 - 1.2)`，超界则投影回圆上。
-4. 障碍：`obstacles[]` 中每个圆，重叠则把玩家推到圆周上。
+4. 障碍：`pushPlayerOutOfObstacles()` 遍历 `obstacles[]`（跑 2 遍，防止夹在两个障碍之间时卡进去）。障碍有两种形状：圆 `{x, z, r}`、轴对齐盒子 `{x, z, hw, hd}`（hw/hd = x/z 方向半宽）。玩家本身是半径 `PLAYER_RADIUS = 0.4` 的圆，所以圆障碍实际推开距离是 `r + 0.4`，盒子是"离盒子最近点 0.4"。
 5. 只有 GLB 未就绪时才做"盒子机器人"的弹跳与摆腿（`!playerModelReady`）。
+
+#### 7.2.1 碰撞补全 + 神秘宝箱（2026-12-10）
+
+Mia 发现角色能穿过宝箱、宝箱旁的圆形房子（robot lab）、主岛中央反应堆（能量核心）和控制台。修复内容（备份在 `_backup_before_collision/`）：
+
+| 物体 | 以前 | 现在 |
+|---|---|---|
+| 建筑 | 全部 `r = 2.4` 圆 | 按类型：`buildingShapes`（tower `r 1.1`、factory 盒子 `2.2×1.8`、radar `r 1.7`、robot lab `r 2.65`） |
+| 主岛中央能量核心 `(0,0)` | 无碰撞 | `r 2.9` |
+| 数据终端 console `(4,0)` | 无碰撞 | 盒子 `0.6×0.45` |
+| 普通宝箱 | 无碰撞 | 盒子 `0.75×0.55` |
+| 全部障碍 | 玩家当作一个点 | 加 `PLAYER_RADIUS = 0.4` |
+
+**神秘宝箱**：原来的宝箱 2 `[10, 10]` 嵌在 robot lab `[10, 8]` 的墙里。现在 `CHEST_SPOTS` 第 4 项写 `'hidden'` 即变成神秘宝箱：
+- 只隐藏子网格（`chest.children[].visible = false`），**不能**隐藏 group 本身，因为 `findNearbyInteractable()` 会跳过 `visible = false` 的物体。
+- `addMysteryChestMark(chest)` 找最近的建筑，在它八边形墙上正对宝箱的那一面贴一张 💰 emoji 贴图（canvas 纹理 + 淡蓝光晕），并把隐形宝箱挪到那面墙内侧 0.2 处，所以 "Press E · open mystery chest" 提示和开箱粒子都从贴图位置出来。
+- 隐形宝箱不加碰撞（墙已经挡住了）；开箱时不显示内部发光球（`innerLight.visible = !hidden`）；奖励、任务、重开逻辑与普通宝箱完全相同。
+- 这个函数假设最近的建筑是 8 边形、半径 2.6 的 robot lab；若把神秘宝箱放到别的建筑旁，需要调整 `wall` 的计算。
 
 ### 7.3 相机
 
@@ -321,6 +339,8 @@ energy20 ─► chest ─► research ─► energy30 ─► unlockEnergy ─►
                                     Play again                                    Free explore
                                    restartGame()                                  enterFreeExplore()
 ```
+
+结算屏还有第三个出口 **Visit Creator's Website ↗**：`index.html` 里 `#personal-site` 是一个普通 `<a target="_blank">` 链接，指向 https://miaoyazhong.github.io（新标签页打开，游戏状态不变、不需要 JS）。样式在 `style.css` 的 `.site-btn`（青→紫全息描边）。改网址或文字只需改这个 `<a>`。备份：`_backup_before_site_button/`。
 
 设计上必须知道的四件事：
 
@@ -517,7 +537,7 @@ checkMovingMemoryDiscovery():
 10. 两个通知 timer 不可合并（见 §7.7）。
 11. 个人记忆解锁只能走 `discoverPersonalFact()`，且不得在里面碰 `energy` / `missionObjective`。About Me 面板的内容只来自 `PERSONAL_FACTS`，不要在 HTML 或别处重复写特质文字；未发现的卡片不得渲染 `title / short / desc`。
 12. 个人记忆的 reset 只在 `restartGame()`（经 `resetPersonalJournal()`），`enterFreeExplore()` 必须保留发现；不得新增 `localStorage`。
-13. 任何"可拾取物"的坐标都必须离 `obstacles` 圆心 ≥ `r + crystalPickupDistance`，否则玩家被碰撞推在外面、永远捡不到（2026-12-09 修过 Energy 岛反应堆里的两颗水晶）。
+13. 任何"可拾取物"的坐标都必须离 `obstacles` 圆心 ≥ `r + PLAYER_RADIUS(0.4) + crystalPickupDistance`，否则玩家被碰撞推在外面、永远捡不到（2026-12-09 修过 Energy 岛反应堆里的两颗水晶）。
 
 ---
 
@@ -592,7 +612,7 @@ spawnModel('tree', { x: 6, z: -4, collide: 1.2, rotationDeg: { y: 45 } });
 4. 上船飞行 → HUD 出现 → 降落台提示 → E 自动降落 → 到达事件触发。
 5. 传送门往返；Energy 岛传送门在 50 能量前不可用且整岛不可见。
 6. 七个目标依次完成，顶部提示不重叠、不阻塞操作，2~3 秒自动消失。
-7. 结算屏 → Play again（全部重置、欢迎面板重现）→ 再通关 → Free explore（不重置、原地可动、不再弹屏）。
+7. 结算屏 → Play again（全部重置、欢迎面板重现）→ 再通关 → Free explore（不重置、原地可动、不再弹屏）。结算屏的 Visit Creator's Website ↗ 在新标签页打开个人网站，原游戏页不受影响。
 
 ---
 

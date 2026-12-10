@@ -170,7 +170,8 @@
     </div>
 
     <!-- The mission-complete screen. It appears once after the final objective,
-         with a subtle animated glow and two choices: play again or explore. -->
+         with a subtle animated glow and three choices: play again, explore, or
+         visit the creator's personal website (opens in a new tab). -->
     <div id="win" class="win hidden">
       <div class="win-glow" aria-hidden="true"></div>
       <div class="card win-card">
@@ -181,6 +182,9 @@
         <div class="win-actions">
           <button id="restart" type="button">Play again</button>
           <button id="free-explore" class="free-explore-btn" type="button">Free explore</button>
+          <!-- [ CUSTOMIZE ] Link to the creator's personal website. -->
+          <a id="personal-site" class="site-btn" href="https://miaoyazhong.github.io"
+             target="_blank" rel="noopener noreferrer">Visit Creator's Website ↗</a>
         </div>
       </div>
     </div>

@@ -668,6 +668,34 @@ kbd {
   box-shadow: none;
 }
 
+/* "Visit Creator's Website" link to the personal website. It is an <a> (opens a
+   new tab) dressed like the other buttons: a glassy cyan→violet
+   holographic outline so it reads as a third, "extra" choice. */
+.site-btn {
+  display: block;
+  padding: 12px 26px;
+  border-radius: 999px;
+  font-size: 18px;
+  font-weight: bold;
+  text-align: center;
+  text-decoration: none;
+  color: var(--ink);
+  background: linear-gradient(90deg, rgba(0, 229, 255, 0.14), rgba(155, 92, 255, 0.20));
+  border: 1px solid rgba(155, 92, 255, 0.75);
+  box-shadow: 0 0 12px rgba(155, 92, 255, 0.35);
+  cursor: pointer;
+  transition: box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.site-btn:hover,
+.site-btn:focus-visible {
+  background: linear-gradient(90deg, rgba(0, 229, 255, 0.24), rgba(155, 92, 255, 0.32));
+  box-shadow: 0 0 18px rgba(155, 92, 255, 0.6), var(--glow);
+  outline: none;
+}
+
+.site-btn:active { transform: translateY(2px); }
+
 /* ---------- The welcome / mission briefing panel ---------- */
 .welcome-panel {
   position: fixed;

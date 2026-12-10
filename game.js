@@ -189,13 +189,22 @@ const FLOAT_ROCK_SPOTS = [
   [5, -2.5, -8, 0.6], [-9, -4.5, -9, 0.9], [9, -6.5, -5, 0.7]
 ];
 
-// Treasure chests = [x, z, reward]. The reward is how many energy
-// points the player gets for opening that chest.
+// Treasure chests = [x, z, reward] or [x, z, reward, 'hidden'].
+// The reward is how many energy points the player gets for opening it.
+// A 'hidden' chest is a MYSTERY CHEST: the chest itself is invisible, but
+// you can still walk up to that spot and press E to open it. A 💰 emoji is
+// painted on the nearest building wall as the only clue (see
+// addMysteryChestMark). Chest 2 sat inside the robot lab's wall, so it
+// became the mystery chest.
 const CHEST_SPOTS = [
-  [-7, -10, 10],   // Chest 1: near the far side of the island
-  [10, 10, 20],    // Chest 2: opposite side
-  [-3, 8, 30]      // Chest 3: near the energy core
+  [-7, -10, 10],           // Chest 1: near the far side of the island
+  [10, 10, 20, 'hidden'],  // Chest 2: mystery chest in the robot lab's wall
+  [-3, 8, 30]              // Chest 3: near the energy core
 ];
+
+// How wide the player is when bumping into things (added to every
+// obstacle, so the body stops at the wall instead of the centre point).
+const PLAYER_RADIUS = 0.4;
 
 // Friendly robot NPCs you can talk to = [x, z, type].
 //   type "guide"    = the Guide Robot, near the start (glowing cyan eyes)
@@ -1639,6 +1648,70 @@ function createTreasureChest(x, z, reward) {
   return chest;
 }
 
+// Paint a 💰 emoji on the wall of the building nearest to a mystery chest,
+// and move the (invisible) chest to just behind that painted spot, so the
+// "Press E" prompt and the opening sparkles come from the picture.
+// The buildings next to chests are the 8-sided robot lab (wall radius 2.6),
+// so the picture is put on the flat wall face that points at the chest.
+function addMysteryChestMark(chest) {
+  // 1. Find the closest building.
+  let lab = BUILDING_SPOTS[0];
+  for (const spot of BUILDING_SPOTS) {
+    if (Math.hypot(spot[0] - chest.position.x, spot[1] - chest.position.z) <
+        Math.hypot(lab[0] - chest.position.x, lab[1] - chest.position.z)) {
+      lab = spot;
+    }
+  }
+
+  // 2. Pick the flat wall face that points towards the chest. An 8-sided
+  //    cylinder has its corners at 0, 45, 90... degrees, so the middles of
+  //    its faces are at 22.5 + n * 45 degrees.
+  const step = Math.PI / 4;
+  const toChest = Math.atan2(chest.position.x - lab[0], chest.position.z - lab[1]);
+  const face = Math.PI / 8 + Math.round((toChest - Math.PI / 8) / step) * step;
+  const wall = 2.6 * Math.cos(Math.PI / 8);   // distance to the flat face
+  const dirX = Math.sin(face);
+  const dirZ = Math.cos(face);
+
+  // 3. Draw the emoji (with a soft blue glow behind it) on a canvas.
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const glow = ctx.createRadialGradient(128, 128, 20, 128, 128, 126);
+  glow.addColorStop(0, 'rgba(120, 230, 255, 0.7)');
+  glow.addColorStop(1, 'rgba(120, 230, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.font = '185px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('💰', 128, 138);
+
+  const picture = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5, 1.5),
+    new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(canvas),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2
+    })
+  );
+  picture.position.set(
+    lab[0] + dirX * (wall + 0.03),
+    CONFIG.groundHeight + 1.0,
+    lab[1] + dirZ * (wall + 0.03)
+  );
+  picture.rotation.y = face;   // face outwards, away from the building
+  scene.add(picture);
+
+  // 4. Move the invisible chest to just inside that wall face.
+  chest.position.x = lab[0] + dirX * (wall - 0.2);
+  chest.position.z = lab[1] + dirZ * (wall - 0.2);
+  chest.userData.wallMark = picture;
+}
+
 // ---------- Cinematic sky: gradient, planets, nebulae, particles ----------
 
 // A giant sky dome with a colour gradient from deep navy up top to
@@ -2792,15 +2865,28 @@ function buildWorld() {
   // Put the buildings in their spots. Each is solid, so the player
   // cannot walk through it. (The energy core stays in the very middle,
   // so the buildings sit around the outside.)
+  // Each building type has a collision shape that matches its real size
+  // (a single r = 2.4 circle used to be too small for the round lab and
+  // missed the corners of the box-shaped factory).
   const builders = [makeTower, makeFactory, makeRadar, makeRobotLab];
+  const buildingShapes = {
+    makeTower:    { r: 1.1 },              // tower base radius 1.0
+    makeFactory:  { hw: 2.2, hd: 1.8 },    // 4.4 x 3.6 box
+    makeRadar:    { r: 1.7 },              // base 1.6 + dish 1.6
+    makeRobotLab: { r: 2.65 }              // round wall radius 2.6
+  };
   BUILDING_SPOTS.forEach(function (spot, i) {
     const fn = builders[i % builders.length];
     const building = fn(spot[0], spot[1]);
     scene.add(building);
     if (building.userData.light) towers.push(building);
     if (building.userData.dish) radars.push(building);
-    obstacles.push({ x: spot[0], z: spot[1], r: 2.4 });
+    obstacles.push(Object.assign({ x: spot[0], z: spot[1] }, buildingShapes[fn.name]));
   });
+
+  // The glowing energy core in the very middle of Robot Island is solid
+  // too (its base is 3.0 wide at the bottom).
+  obstacles.push({ x: 0, z: 0, r: 2.9 });
 
   // The friendly robots (solid, so you can't walk through them).
   ROBOT_SPOTS.forEach(function (spot) {
@@ -3093,6 +3179,8 @@ function buildWorld() {
   });
   // Remember which parts glow, so the system can brighten them when near.
   testConsole.userData.glowMeshes = collectGlowMeshes(testConsole);
+  // The console is solid (its stand is 1.2 x 0.8).
+  obstacles.push({ x: 4, z: 0, hw: 0.6, hd: 0.45 });
 
   // --- Stage 2: three futuristic treasure chests ---
   // Each chest is registered with the interaction system. Its action
@@ -3112,6 +3200,20 @@ function buildWorld() {
     chest.userData.interactInfo = info;
     chest.userData.glowMeshes = collectGlowMeshes(chest);
     registerInteractable(info);
+
+    if (spot[3] === 'hidden') {
+      // Mystery chest: invisible, but still opens when you press E nearby.
+      // (We hide the PARTS, not the group, because hidden groups are
+      // skipped by the interaction system.) It sits inside a wall, so it
+      // needs no collision of its own - the building already blocks you.
+      chest.userData.hidden = true;
+      chest.children.forEach(function (part) { part.visible = false; });
+      info.label = 'open mystery chest';
+      addMysteryChestMark(chest);
+    } else {
+      // Normal chests are solid (1.4 x 1.0 box).
+      obstacles.push({ x: spot[0], z: spot[1], hw: 0.75, hd: 0.55 });
+    }
   });
 
   // Finally, add the player.
@@ -3261,11 +3363,51 @@ function movePlayer() {
   }
 
   // Buildings and robots are solid - stop just outside them when we bump in.
-  for (const thing of obstacles) {
-    const d = Math.hypot(player.position.x - thing.x, player.position.z - thing.z);
-    if (d < thing.r && d > 0) {
-      player.position.x = thing.x + (player.position.x - thing.x) / d * thing.r;
-      player.position.z = thing.z + (player.position.z - thing.z) / d * thing.r;
+  pushPlayerOutOfObstacles();
+}
+
+// Every obstacle is either a circle { x, z, r } or a box { x, z, hw, hd }
+// (hw / hd = half its width along x / half its depth along z). The player
+// is a small circle of radius PLAYER_RADIUS, so we push them out until
+// their edge only touches the obstacle. Two passes, so that being squeezed
+// between two obstacles still ends up outside both.
+function pushPlayerOutOfObstacles() {
+  for (let pass = 0; pass < 2; pass++) {
+    for (const thing of obstacles) {
+      const px = player.position.x;
+      const pz = player.position.z;
+      if (thing.hw !== undefined) {
+        // --- Box: find the closest point of the box to the player. ---
+        const cx = Math.max(thing.x - thing.hw, Math.min(px, thing.x + thing.hw));
+        const cz = Math.max(thing.z - thing.hd, Math.min(pz, thing.z + thing.hd));
+        const dx = px - cx;
+        const dz = pz - cz;
+        const d = Math.hypot(dx, dz);
+        if (d > 0 && d < PLAYER_RADIUS) {
+          player.position.x = cx + dx / d * PLAYER_RADIUS;
+          player.position.z = cz + dz / d * PLAYER_RADIUS;
+        } else if (d === 0) {
+          // The player's centre is inside the box: leave by the nearest side.
+          const out = [
+            [thing.x - thing.hw - PLAYER_RADIUS - px, 0],
+            [thing.x + thing.hw + PLAYER_RADIUS - px, 0],
+            [0, thing.z - thing.hd - PLAYER_RADIUS - pz],
+            [0, thing.z + thing.hd + PLAYER_RADIUS - pz]
+          ].sort(function (a, b) {
+            return Math.abs(a[0] + a[1]) - Math.abs(b[0] + b[1]);
+          })[0];
+          player.position.x += out[0];
+          player.position.z += out[1];
+        }
+      } else {
+        // --- Circle ---
+        const r = thing.r + PLAYER_RADIUS;
+        const d = Math.hypot(px - thing.x, pz - thing.z);
+        if (d < r && d > 0) {
+          player.position.x = thing.x + (px - thing.x) / d * r;
+          player.position.z = thing.z + (pz - thing.z) / d * r;
+        }
+      }
     }
   }
 }
@@ -4861,7 +5003,7 @@ function updateChests() {
     chest.userData.lidGroup.rotation.x = -p * 1.9; // up to ~109 degrees
 
     // The inner light fades in and the lock dims as it opens.
-    chest.userData.innerLight.visible = true;
+    chest.userData.innerLight.visible = !chest.userData.hidden;
     chest.userData.innerLight.material.emissiveIntensity = p * 1.4;
     chest.userData.lock.material.emissiveIntensity = 1.1 - p * 1.0;
   }
