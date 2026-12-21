@@ -33,6 +33,7 @@ const CONFIG = {
   groundHeight: 1,         // the height of the metal floor
   walkLimit: 16.5,         // how far from the middle you may walk
   moveSpeed: 0.13,         // walking speed (bigger = faster)
+  playerFacesMoveDirection: true, // robot model looks where it walks (look only)
   crystalPickupDistance: 1.5, // how close you must be to grab a crystal
   crystalSpinSpeed: 0.03,  // how fast a crystal turns
   crystalBobHeight: 0.22,  // how much a crystal floats up and down
@@ -42,8 +43,8 @@ const CONFIG = {
   flightAccel: 22,         // how quickly the vehicle speeds up (units/sec^2)
   flightDecel: 16,         // how quickly it slows when no key is pressed
   flightMaxSpeed: 30,      // top forward/backward speed
-  flightTurnSpeed: 2.2,    // how fast it turns (radians per second)
-  flightRiseSpeed: 14,     // how fast it climbs/dives (units per second)
+  flightTurnSpeed: 2.2,    // how fast Left / Right turn it (radians per second)
+  flightRiseSpeed: 14,     // how fast W / S climb / dive (units per second)
   flightMaxHeight: 140,    // highest you can fly above the ground
   flightBoundary: 320,     // how far from world centre you may fly
   trailCount: 40,          // how many engine trail particles to keep
@@ -2509,7 +2510,13 @@ function loadPlayerModel() {
 function updatePlayerAnimations() {
   if (!playerMixer) return;
 
-  // While the one-shot interaction plays, leave it alone.
+  // Walking always wins over the one-shot "interact" clip. Without this,
+  // walking away right after using something (e.g. stepping out of a
+  // portal) slid the robot along in the interact pose ("drifting") until
+  // that clip finished.
+  if (playerInteracting && playerMoving) playerInteracting = false;
+
+  // While the one-shot interaction plays (and we stand still), leave it alone.
   if (!playerInteracting) {
     fadeToPlayerAnim(playerMoving ? 'walk' : 'idle', 0.22);
   }
@@ -2587,6 +2594,7 @@ let lastFrameTime = performance.now(); // for delta-time (frame-rate independent
 let autoLanding = false;       // is an automatic landing sequence running?
 let autoLandingPad = null;     // the landing pad we are guiding toward
 let autoLandingProgress = 0;   // 0..1, how far through the landing we are
+let autoLandThenExit = false;  // step out automatically once this landing ends?
 let landingAvailable = false;  // can the player start an auto-land right now?
 let landingAvailablePad = null; // which pad is offering the landing
 let controlHintTimer = null;   // timeout handle for auto-fading the control hint
@@ -3232,14 +3240,42 @@ function buildWorld() {
 /* =============================================================
    [ GAME CODE ] 7. KEYBOARD AND WALKING
    ============================================================= */
+// Turn a keyboard event into one simple, lower-case name ('w', 'a', ' ',
+// 'ArrowUp', 'Shift', ...). We read the PHYSICAL key (event.code) first, so
+//  - Shift + A and plain A are the same key (no more "stuck" capital keys
+//    that made the hovercraft spin in circles), and
+//  - the game still works when a Chinese / other input method is switched on.
+function keyName(event) {
+  const code = event.code || '';
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+  if (code === 'Space') return ' ';
+  if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift';
+  if (code.indexOf('Arrow') === 0) return code;
+  const key = event.key || '';
+  return key.length === 1 ? key.toLowerCase() : key;
+}
+
+// Forget every held key. Used when the window loses focus (alt-tab, clicking
+// outside, Cmd shortcuts on a Mac): the browser never sends the "key up" in
+// those cases, so without this a key could stay "held" forever.
+function releaseAllKeys() {
+  for (const k in keys) keys[k] = false;
+  interactWasDown = false;
+}
+window.addEventListener('blur', releaseAllKeys);
+document.addEventListener('visibilitychange', releaseAllKeys);
+
 window.addEventListener('keydown', function (event) {
-  keys[event.key] = true;
-  if (event.key.startsWith('Arrow')) event.preventDefault(); // stop page scrolling
-  if (event.key === 'r' || event.key === 'R') restartGame();
+  const name = keyName(event);
+  keys[name] = true;
+  // Stop the page scrolling, and stop Space from "pressing" whatever button
+  // was clicked last (e.g. Free Explore) while you are flying.
+  if (name.indexOf('Arrow') === 0 || name === ' ') event.preventDefault();
+  if (name === 'r') restartGame();
 
   // Press E to interact. We only run the action once per key press:
   // if the E key is still held down from before, we do nothing.
-  if (event.key === 'e' || event.key === 'E') {
+  if (name === 'e') {
     if (!interactWasDown) {
       interactWasDown = true;
       if (isWelcomeOpen()) {
@@ -3260,8 +3296,10 @@ window.addEventListener('keydown', function (event) {
         // If we are flying and a landing is available, E starts the
         // automatic landing. Otherwise E exits the hovercraft.
         if (autoLanding) {
-          // Already landing: E cancels the automatic landing.
-          cancelAutoLanding();
+          // Already landing: E cancels a pad landing. A "land and get out"
+          // landing (started by E above an island) just carries on, so
+          // pressing E a few times never undoes getting out.
+          if (!autoLandThenExit) cancelAutoLanding();
         } else if (landingAvailable) {
           startAutoLanding();
         } else {
@@ -3273,30 +3311,34 @@ window.addEventListener('keydown', function (event) {
     }
   }
   // Escape also closes the dialogue panel and the data terminal.
-  if (event.key === 'Escape') {
+  if (name === 'Escape') {
     if (workOpen) closeWorkPanel();
     else if (terminalOpen) closeTerminal();
     else if (dialogueOpen) closeDialogue();
   }
 
   // Press H to show or hide the flight control hint bar.
-  if (event.key === 'h' || event.key === 'H') {
+  if (name === 'h') {
     toggleControlHint();
   }
 
   // Press O to show or hide the objectives panel.
-  if (event.key === 'o' || event.key === 'O') {
+  if (name === 'o') {
     toggleObjectives();
   }
 
   // Press M to collapse / expand the About Me panel (it never pauses play).
-  if (event.key === 'm' || event.key === 'M') {
+  if (name === 'm') {
     toggleAboutMePanel();
   }
 });
 window.addEventListener('keyup', function (event) {
-  keys[event.key] = false;
-  if (event.key === 'e' || event.key === 'E') interactWasDown = false;
+  const name = keyName(event);
+  keys[name] = false;
+  if (name === ' ') event.preventDefault();
+  if (name === 'e') interactWasDown = false;
+  // On a Mac, letting go of Cmd swallows the "key up" of other keys.
+  if (name === 'Meta') releaseAllKeys();
 });
 
 function movePlayer() {
@@ -3307,10 +3349,12 @@ function movePlayer() {
 
   let dx = 0;
   let dz = 0;
-  if (keys.ArrowUp    || keys.w || keys.W) dz -= 1;  // away from us
-  if (keys.ArrowDown  || keys.s || keys.S) dz += 1;  // towards us
-  if (keys.ArrowLeft  || keys.a || keys.A) dx -= 1;
-  if (keys.ArrowRight || keys.d || keys.D) dx += 1;
+  // Pure up / down / left / right: the keys always move along the same
+  // screen directions (the camera never rotates), no turning involved.
+  if (keys.ArrowUp    || keys.w) dz -= 1;  // up the screen (away from us)
+  if (keys.ArrowDown  || keys.s) dz += 1;  // down the screen (towards us)
+  if (keys.ArrowLeft  || keys.a) dx -= 1;  // left
+  if (keys.ArrowRight || keys.d) dx += 1;  // right
 
   const walking = (dx !== 0 || dz !== 0);
   playerMoving = walking;          // the animation system reads this
@@ -3324,8 +3368,12 @@ function movePlayer() {
     player.position.x += dx * CONFIG.moveSpeed;
     player.position.z += dz * CONFIG.moveSpeed;
 
-    // Turn the character to face the way we are walking.
-    player.rotation.y = Math.atan2(-dx, -dz);
+    // The model looks the way it walks (only the picture turns - the
+    // controls and the camera never rotate). Set CONFIG.playerFacesMoveDirection
+    // to false to keep the robot always facing up the screen.
+    if (CONFIG.playerFacesMoveDirection) {
+      player.rotation.y = Math.atan2(-dx, -dz);
+    }
 
     player.position.y = CONFIG.groundHeight;
 
@@ -3884,22 +3932,50 @@ function enterVehicle(info) {
 
 // Get out of the hovercraft. The player reappears beside it, safely on the
 // island it is resting on (or the nearest island surface).
+//
+// Safety rule (fixes "the hovercraft got stuck in the air / over the void
+// and I could never get back in"): you can only step out above an island.
+//  - Over open space: nothing happens, a message says to fly to an island.
+//  - Over an island but still in the air: the hovercraft first lands by
+//    itself right below you, then press E again to step out.
 function exitVehicle() {
   if (!vehicleMode) return;
+
+  const over = findLandingIsland();          // same "over an island" rule as landing
+  const islandBelow = over ? over.index : -1;
+  if (islandBelow < 0) {
+    showRewardToast('No ground below! Fly over an island, then press E.');
+    return;
+  }
+  const restY = CONFIG.groundHeight + CONFIG.vehicleMinHeight;
+  if (hovercraft.position.y > restY + 0.6) {
+    // Still in the air: land right here first (on the walkable part).
+    // It steps you out by itself as soon as it touches down.
+    const spot = clampToWalkArea(islandBelow, hovercraft.position.x, hovercraft.position.z, 1.0);
+    startAutoLandingAt({ x: spot.x, z: spot.z, index: islandBelow, radius: 0 });
+    autoLandThenExit = true;
+    return;
+  }
+
   vehicleMode = false;
   player.visible = true;
 
-  // Put the player safely next to the hovercraft, on the ground.
-  player.position.set(
-    hovercraft.position.x + 1.5,
-    CONFIG.groundHeight,
-    hovercraft.position.z
-  );
-  player.rotation.y = 0;
+  // Park the hovercraft where the player can always walk back to it.
+  const park = clampToWalkArea(islandBelow, hovercraft.position.x, hovercraft.position.z, 1.0);
+  hovercraft.position.set(park.x, restY, park.z);
+  hovercraft.rotation.set(0, flightHeading, 0);   // parked facing the way it flew
+  vehicleVelocity.set(0, 0, 0);
+  forwardSpeed = 0;
 
   // Which island are we on now? Update it so walking boundaries are right.
-  currentIsland = findIslandAt(hovercraft.position.x, hovercraft.position.z);
-  if (currentIsland < 0) currentIsland = 0;
+  currentIsland = islandBelow;
+
+  // Put the player safely next to the hovercraft, on the ground (pulled a
+  // little toward the middle if that spot would be past the island edge).
+  const step = clampToWalkArea(currentIsland, park.x + 1.5, park.z, 0);
+  player.position.set(step.x, CONFIG.groundHeight, step.z);
+  player.rotation.y = 0;
+  pushPlayerOutOfObstacles();
 
   hovercraft.userData.interactInfo.available = true;
   hovercraft.userData.interactInfo.label = 'enter vehicle';
@@ -3935,6 +4011,22 @@ function snapCameraBehind(target) {
     target.position.y + CONFIG.cameraHeight,
     target.position.z + dz * CONFIG.cameraDistance
   );
+}
+
+// The walkable circle of an island (same rule movePlayer uses).
+function islandWalkLimit(index) {
+  return Math.min(CONFIG.walkLimit, ISLAND_LAYOUT[index][2] - 1.2);
+}
+
+// Pull an (x, z) point back inside an island's walkable circle, keeping
+// "margin" units away from the edge. Returns { x, z }.
+function clampToWalkArea(index, x, z, margin) {
+  const cx = ISLAND_LAYOUT[index][0];
+  const cz = ISLAND_LAYOUT[index][1];
+  const limit = Math.max(0, islandWalkLimit(index) - margin);
+  const d = Math.hypot(x - cx, z - cz);
+  if (d <= limit || d === 0) return { x: x, z: z };
+  return { x: cx + (x - cx) / d * limit, z: cz + (z - cz) / d * limit };
 }
 
 // Find which island index a horizontal (x, z) position is on, by checking
@@ -4014,8 +4106,14 @@ function findLandingPadAvailable() {
 // Start the automatic landing sequence: guide the vehicle down onto the pad.
 function startAutoLanding() {
   if (!landingAvailable || !landingAvailablePad) return;
+  startAutoLandingAt(landingAvailablePad);
+}
+
+// Land on any spot: a real landing pad, or { x, z, index } on an island.
+function startAutoLandingAt(pad) {
+  autoLandThenExit = false;
   autoLanding = true;
-  autoLandingPad = landingAvailablePad;
+  autoLandingPad = pad;
   autoLandingProgress = 0;
   flightStatus = 'LANDING';
   landingIslandIndex = autoLandingPad.index;
@@ -4076,6 +4174,11 @@ function updateAutoLanding(dt) {
     landingIslandIndex = pad.index;
     onArriveIsland(pad.index);
     hideLandingIndicator();
+    if (autoLandThenExit) {
+      autoLandThenExit = false;
+      exitVehicle();            // the player asked to get out: do it now
+      return false;
+    }
     showRewardToast('Landed on ' + ISLAND_LAYOUT[pad.index][3] + '! Press E to exit.');
     return false;
   }
@@ -4098,6 +4201,7 @@ function hideLandingIndicator() {
 // Cancel an in-progress automatic landing, returning manual control.
 function cancelAutoLanding() {
   if (!autoLanding) return;
+  autoLandThenExit = false;
   autoLanding = false;
   autoLandingPad = null;
   autoLandingProgress = 0;
@@ -4192,6 +4296,13 @@ function toggleObjectives() {
   }
 }
 
+// Move a number toward 0 by at most "step" (never past 0).
+function approachZero(value, step) {
+  if (value > 0) return Math.max(0, value - step);
+  if (value < 0) return Math.min(0, value + step);
+  return 0;
+}
+
 // Fly the hovercraft in full 3D. This runs every frame while in vehicle
 // mode and uses delta time so it feels the same on fast and slow computers.
 function moveVehicle() {
@@ -4219,36 +4330,37 @@ function moveVehicle() {
   }
 
   // --- 2. Read the keys ---
+  //   Up / Down arrows   = fly forward / backward
+  //   Left / Right (A/D) = turn the hovercraft (the camera turns with it)
+  //   W / S              = climb / dive  (Space / Shift also work)
   let forward = 0;
-  if (keys.w || keys.W || keys.ArrowUp) forward += 1;
-  if (keys.s || keys.S || keys.ArrowDown) forward -= 1;
+  if (keys.ArrowUp) forward += 1;
+  if (keys.ArrowDown) forward -= 1;
 
   let turn = 0;
-  if (keys.a || keys.A || keys.ArrowLeft) turn += 1;
-  if (keys.d || keys.D || keys.ArrowRight) turn -= 1;
+  if (keys.ArrowLeft || keys.a) turn += 1;
+  if (keys.ArrowRight || keys.d) turn -= 1;
 
   let rise = 0;
-  if (keys[' '] || keys.Space) rise += 1;
-  if (keys.Shift) rise -= 1;
+  if (keys.w || keys[' ']) rise += 1;            // climb
+  if (keys.s || keys.Shift) rise -= 1;           // dive
 
-  // --- 3. Turn (responsive, in radians per second) ---
+  // --- 3. Turn (in radians per second, so it is the same on every computer) ---
   flightHeading += turn * CONFIG.flightTurnSpeed * dt;
   hovercraft.rotation.y = flightHeading;
 
-  // --- 4. Forward / backward acceleration and deceleration ---
-  // We keep the horizontal forward speed as a single number (positive =
-  // forward). It is stored in a dedicated variable so it never gets mixed
-  // up with the vertical (climb/dive) speed.
+  // --- 4. Forward / backward speed: speed up while a key is held, glide
+  //       to a stop when nothing is pressed. Negative = flying backwards. ---
   if (forward !== 0) {
     forwardSpeed += forward * CONFIG.flightAccel * dt;
   } else {
-    // No key pressed: gently slow down toward zero.
-    forwardSpeed -= CONFIG.flightDecel * dt;
-    if (forwardSpeed < 0) forwardSpeed = 0;
+    forwardSpeed = approachZero(forwardSpeed, CONFIG.flightDecel * dt);
   }
-  forwardSpeed = Math.max(0, Math.min(CONFIG.flightMaxSpeed, forwardSpeed));
+  const maxBack = CONFIG.flightMaxSpeed * 0.5;   // reversing is slower
+  forwardSpeed = Math.max(-maxBack, Math.min(CONFIG.flightMaxSpeed, forwardSpeed));
 
-  // --- 5. Ascend / descend (smooth vertical movement) ---
+  // --- 5. Climb / dive (smooth vertical movement) ---
+  // You can always climb, from anywhere - also after stopping in mid-air.
   let vy = vehicleVelocity.y;
   if (rise !== 0) {
     vy += rise * CONFIG.flightRiseSpeed * dt * 4;
@@ -5063,21 +5175,13 @@ function followWithCamera() {
   // While flying, the camera follows the hovercraft; otherwise the player.
   const target = vehicleMode ? hovercraft : player;
 
-  let wantedX, wantedY, wantedZ;
-  if (vehicleMode) {
-    // While flying, the camera stays BEHIND and ABOVE the vehicle,
-    // following its facing direction so turning feels natural.
-    const dx = Math.sin(flightHeading);
-    const dz = Math.cos(flightHeading);
-    wantedX = target.position.x + dx * CONFIG.cameraDistance;
-    wantedY = target.position.y + CONFIG.cameraHeight;
-    wantedZ = target.position.z + dz * CONFIG.cameraDistance;
-  } else {
-    // Normal on-foot camera: above and behind the player (unchanged).
-    wantedX = target.position.x;
-    wantedY = target.position.y + CONFIG.cameraHeight;
-    wantedZ = target.position.z + CONFIG.cameraDistance;
-  }
+  // On foot the camera never rotates (simple up / down / left / right).
+  // While flying it stays BEHIND the hovercraft and turns with it.
+  const backX = vehicleMode ? Math.sin(flightHeading) : 0;
+  const backZ = vehicleMode ? Math.cos(flightHeading) : 1;
+  const wantedX = target.position.x + backX * CONFIG.cameraDistance;
+  const wantedY = target.position.y + CONFIG.cameraHeight;
+  const wantedZ = target.position.z + backZ * CONFIG.cameraDistance;
 
   const wanted = new THREE.Vector3(wantedX, wantedY, wantedZ);
   camera.position.lerp(wanted, CONFIG.cameraSmoothness); // move there gently
@@ -5210,11 +5314,12 @@ function animateWorld() {
     } else {
       // A gentle tilt: roll sideways when turning, nose up/down when
       // climbing or diving. This makes flight feel lively.
-      const turning = (keys.a || keys.A || keys.ArrowLeft) ? 1 :
-                      (keys.d || keys.D || keys.ArrowRight) ? -1 : 0;
+      // A gentle tilt: roll sideways when turning, nose up/down when
+      // climbing or diving (look only).
+      const turning = (keys.ArrowLeft || keys.a) ? 1 :
+                      (keys.ArrowRight || keys.d) ? -1 : 0;
       const targetRoll = turning * 0.35;
-      const targetPitch = (keys[' '] || keys.Space) ? 0.18 :
-                          (keys.Shift) ? -0.18 : 0;
+      const targetPitch = vehicleVelocity.y / CONFIG.flightRiseSpeed * 0.18;
       hovercraft.rotation.z += (targetRoll - hovercraft.rotation.z) * 0.12;
       hovercraft.rotation.x += (targetPitch - hovercraft.rotation.x) * 0.12;
     }

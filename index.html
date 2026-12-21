@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Robot Dream Island - a tiny 3D game</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=ri-20261221b" />
   </head>
   <body>
     <!-- The 3D picture (canvas) is put inside this box by game.js -->
@@ -41,8 +41,8 @@
           Collect energy, open treasure chests, and restore the energy system!
         </p>
         <div class="welcome-controls">
-          <p><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> move</p>
-          <p><kbd>E</kbd> interact &nbsp;·&nbsp; <kbd>WASD</kbd>/<kbd>Space</kbd> fly</p>
+          <p><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> / <kbd>WASD</kbd> move &nbsp;·&nbsp; <kbd>E</kbd> interact</p>
+          <p>Flying: <kbd>&uarr;</kbd><kbd>&darr;</kbd> fly &nbsp;·&nbsp; <kbd>&larr;</kbd><kbd>&rarr;</kbd> turn &nbsp;·&nbsp; <kbd>W</kbd>/<kbd>S</kbd> up / down</p>
           <p><kbd>O</kbd> objectives &nbsp;·&nbsp; <kbd>H</kbd> flight help</p>
         </div>
         <button id="welcome-start" type="button">Begin mission ▸</button>
@@ -121,10 +121,10 @@
          centre when you enter the hovercraft, fades out after 5 seconds, and
          can be toggled any time with H. -->
     <div id="control-hint" class="control-hint hidden">
-      <span><kbd>W</kbd>/<kbd>S</kbd> Fly</span>
-      <span><kbd>A</kbd>/<kbd>D</kbd> Turn</span>
-      <span><kbd>Space</kbd> Ascend</span>
-      <span><kbd>Shift</kbd> Descend</span>
+      <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> Fly</span>
+      <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> Turn</span>
+      <span><kbd>W</kbd> Up</span>
+      <span><kbd>S</kbd> Down</span>
       <span><kbd>E</kbd> Land / Exit</span>
     </div>
 
@@ -256,8 +256,8 @@
     <!-- GLTFLoader reads .glb files (the format Blender exports).
          The custom models themselves live in the /models/ folder. -->
     <script src="lib/GLTFLoader.js"></script>
-    <script src="models/model-library.js"></script>
+    <script src="models/model-library.js?v=ri-20261221b"></script>
 
-    <script src="game.js"></script>
+    <script src="game.js?v=ri-20261221b"></script>
   </body>
 </html>

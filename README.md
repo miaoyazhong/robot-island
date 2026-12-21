@@ -93,11 +93,12 @@ node --check models/model-library.js
 | `islandRadius` / `walkLimit` | 18 / 16.5 | 主岛平台半径 / 行走边界（实际取 `min(walkLimit, 本岛半径-1.2)`） |
 | `groundHeight` | 1 | 地面高度，所有"站在地上"的 y 基准 |
 | `moveSpeed` | 0.13 | 行走速度，**每帧位移，不是每秒**（见 §11） |
+| `playerFacesMoveDirection` | true | 机器人模型是否朝走路方向（只影响外观，操控与相机永远不转） |
 | `crystalPickupDistance` | 1.5 | 水晶吸取半径（2D 距离） |
 | `crystalReward` | 5 | 每颗水晶的能量 |
 | `vehicleMinHeight` | 2.5 | 悬浮艇停在地面上方的高度 |
 | `flightAccel/Decel/MaxSpeed` | 22 / 16 / 30 | 飞行加速、阻尼、最大速度（单位/秒） |
-| `flightTurnSpeed` / `flightRiseSpeed` | 2.2 / 14 | 转向角速度 / 升降速度 |
+| `flightTurnSpeed` / `flightRiseSpeed` | 2.2 / 14 | ←/→ 转向角速度 / W·S 升降速度 |
 | `flightMaxHeight` / `flightBoundary` | 140 / 320 | 高度上限 / 水平活动半径 |
 | `autoLand*` | 12 / 14 / 2.2 | 自动降落的速度上限、高度上限、耗时（秒） |
 | `cameraHeight/Distance/Smoothness` | 11 / 21 / 0.08 | 第三人称相机偏移与平滑系数 |
@@ -253,8 +254,8 @@ handleInteraction() → playPlayerInteract() → info.action(info)
 
 没有物理引擎，全部是 2D 圆：
 
-1. 方向键/WASD 得到 `(dx, dz)`，归一化保证斜向不加速。
-2. `player.rotation.y = atan2(-dx, -dz)`（模型朝向 -Z）。
+1. 方向键/WASD 得到 `(dx, dz)`，归一化保证斜向不加速。这是**纯上下左右**：↑/W 永远是屏幕上方（-Z），←/A 永远是屏幕左边（-X），相机不旋转。
+2. 若 `CONFIG.playerFacesMoveDirection`，`player.rotation.y = atan2(-dx, -dz)`（模型朝向 -Z）。只是外观，不影响操控。
 3. 边界：以**当前岛心**为圆心，半径 `min(CONFIG.walkLimit, 岛半径 - 1.2)`，超界则投影回圆上。
 4. 障碍：`pushPlayerOutOfObstacles()` 遍历 `obstacles[]`（跑 2 遍，防止夹在两个障碍之间时卡进去）。障碍有两种形状：圆 `{x, z, r}`、轴对齐盒子 `{x, z, hw, hd}`（hw/hd = x/z 方向半宽）。玩家本身是半径 `PLAYER_RADIUS = 0.4` 的圆，所以圆障碍实际推开距离是 `r + 0.4`，盒子是"离盒子最近点 0.4"。
 5. 只有 GLB 未就绪时才做"盒子机器人"的弹跳与摆腿（`!playerModelReady`）。
@@ -279,7 +280,7 @@ Mia 发现角色能穿过宝箱、宝箱旁的圆形房子（robot lab）、主�
 
 ### 7.3 相机
 
-`followWithCamera()`：目标点 = 玩家或悬浮艇；位置 = 目标后上方；`lerp` 系数 `CONFIG.cameraSmoothness`。
+`followWithCamera()`：目标点 = 玩家或悬浮艇；位置 = 目标正后上方（固定 `+Z` 方向偏移 `cameraDistance`、上方 `cameraHeight`），步行时相机永不旋转；**飞行时相机跟在飞船正后方，随 `flightHeading` 一起转**；`lerp` 系数 `CONFIG.cameraSmoothness`。
 `snapCameraBehind(target)` 用于进/出载具与传送，避免镜头瞬移。
 
 ### 7.4 飞行与自动降落（Stage 5 + 飞行系统）
@@ -287,7 +288,7 @@ Mia 发现角色能穿过宝箱、宝箱旁的圆形房子（robot lab）、主�
 `moveVehicle()` 每帧 13 个编号步骤（含 `1b` 自动驾驶分支），主干：
 
 ```
-油门/转向 → 前向速度积分 → 垂直速度 → 合成 vehicleVelocity
+↑/↓ 前进后退 + ←/→(A/D) 转向 → 前向速度积分 → W/S 垂直速度 → 合成 vehicleVelocity
    → findLandingIsland() 判断下方是否有岛
         · 低且在下沉 → 吸附到 surfaceY，GROUNDED，onArriveIsland(index)
         · 接近地面 → LANDING
@@ -295,6 +296,27 @@ Mia 发现角色能穿过宝箱、宝箱旁的圆形房子（robot lab）、主�
    → 世界边界 clamp（超界提示 "leaving the known world"）
    → 高度 clamp → 掉出世界则 recoverVehicle()
 ```
+
+#### 7.4.1 操控改版 + 三个飞行 bug（2026-12-21）
+
+Mia 反馈三个问题，并要求飞船和主角都改成纯上下左右（备份在 `_backup_before_controls/`）：
+
+| 按键 | 步行 | 飞船 |
+|---|---|---|
+| ↑ ↓ | 上 / 下走 | 前进 / 后退（后退最高半速） |
+| ← → | 左 / 右走 | **左右转向，镜头跟着转** |
+| W / S | 上 / 下走 | **升高 / 下降** |
+| A / D | 左 / 右走 | 左 / 右转向（同 ←/→） |
+| Space / Shift | — | 备用的升高 / 下降 |
+| E | 交互 | 降落台旁自动降落；在岛上空 = 原地降落并自动下船；虚空上方不能下船 |
+
+- 当天先改成了飞船纯平移（不转向、镜头固定），Mia 试玩后觉得少了原来"左右转船、视角跟着变"的感觉，于是飞船恢复转向：←/→ 转、↑/↓ 前后、W/S 升降。`forwardSpeed` 可为负（后退），松键时 `approachZero()` 减速到 0。下船时飞船保持原朝向停放。步行仍是纯上下左右。
+- **bug 1：停在半空就再也上不去**。根因：在半空（甚至虚空上方）按 E 也能下船，`animateWorld()` 会把没人驾驶的飞船按地面高度摆放，于是飞船停在虚空里，玩家被限制在岛上，永远够不到。现在 `exitVehicle()` 有安全规则：下方没有岛 → 不下船，提示 “No ground below!”；在岛上空但还在空中 → `startAutoLandingAt()` 原地降落（落点用 `clampToWalkArea()` 拉回可走区域），并设 `autoLandThenExit = true`，落地后**自动下船**；这种降落中再按 E 不会取消（只有降落台降落可按 E 取消），并且飞船停放点、玩家落脚点都被拉回岛的可走圆内。
+- **bug 2：一直左拐会疯狂转圈**。根因有两个：旧飞船 A/D 是转向、相机跟着转；以及按键表用 `event.key` 记录，按着 Shift 再按 A 记的是 `'A'`，先松 Shift 再松 A 时抬起的是 `'a'`，`keys.A` 永远卡在 true → 一直转。现在 `keyName(event)` 优先读物理键 `event.code`（大小写、中文输入法都不影响），窗口失焦 / 切标签 / 松开 Cmd 时 `releaseAllKeys()` 清空按键；转向只在真正按住 ←/→ 时发生。
+- **bug 3：结束 free explore 时突然“加重力”掉进深渊**。同 bug 1：在虚空上方下船后，飞船被拉回地面高度（看起来像突然有了重力）掉进虚空。现在不允许在虚空上方下船，问题随之消失。另外 Space 键在 keydown/keyup 都 `preventDefault()`，不会再“按到”上一次点过的按钮（例如 Free explore）。
+
+- **刚出传送门走路会“漂移”**：走进传送门按 E 会播放一次 `interact` 动作，播完之前 `updatePlayerAnimations()` 不会切到走路动作，所以人在滑动、腿不动。现在只要开始走路就立刻结束 interact，切到 walk（对所有交互都生效）。
+- **localhost 缓存串项目**：Starter Project 和本项目都在 `localhost:8000` 上跑，浏览器会把 Starter 的 `style.css` 当成本项目的用，导致布局错乱、欢迎面板看不见却挡住操作。`index.html` 里 `style.css` / `model-library.js` / `game.js` 加了 `?v=` 版本号，**以后改了这几个文件就把版本号改一下**。
 
 自动降落是**独立状态机**：`findLandingPadAvailable()` → `landingAvailable` → 按 E → `startAutoLanding()` → `updateAutoLanding(dt)` 在 `autoLandDuration` 内插值到台面 → `onArriveIsland(pad.index)`。
 
@@ -606,10 +628,10 @@ spawnModel('tree', { x: 6, z: -4, collide: 1.2, rotationDeg: { y: 45 } });
 
 **手动验收清单**（本仓库没有自动化测试，改完按此走一遍）：
 
-1. 欢迎面板 → Begin mission → 能走、能转向、相机跟随。
+1. 欢迎面板 → Begin mission → 方向键/WASD 上下左右走、相机跟随且不旋转；按住 Shift 按 A 再先松 Shift，不会一直走（按键不卡）。
 2. 撞建筑/机器人被挡住；走到岛边不会掉下去。
 3. 吃水晶 +5，计数与能量同步；宝箱开启有动画、+10/+20/+30。
-4. 上船飞行 → HUD 出现 → 降落台提示 → E 自动降落 → 到达事件触发。
+4. 上船飞行 → HUD 出现 → ↑↓ 前后、←→ 转向且镜头跟随、W/S 升降、半空停住后 W 仍能升高 → 虚空上方按 E 不能下船 → 岛上空按 E 原地降落、再按 E 下船且能走回飞船 → 降落台提示 → E 自动降落 → 到达事件触发。
 5. 传送门往返；Energy 岛传送门在 50 能量前不可用且整岛不可见。
 6. 七个目标依次完成，顶部提示不重叠、不阻塞操作，2~3 秒自动消失。
 7. 结算屏 → Play again（全部重置、欢迎面板重现）→ 再通关 → Free explore（不重置、原地可动、不再弹屏）。结算屏的 Visit Creator's Website ↗ 在新标签页打开个人网站，原游戏页不受影响。
