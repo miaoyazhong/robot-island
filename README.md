@@ -113,6 +113,7 @@ node --check models/model-library.js
 | `BUILDING_SPOTS` | `[x, z]` | 4 | 与 `[makeTower, makeFactory, makeRadar, makeRobotLab]` 循环配对 |
 | `CRYSTAL_SPOTS` | `[x, z, size]` | 12 | 主岛水晶；`size` 同时决定高度与缩放 |
 | `ROBOT_SPOTS` / `DRONE_SPOTS` | `[x, z]` / `[x, y, z]` | 6 / 5 | 装饰机器人与无人机（不参与交互） |
+| `ROBOT_FACING` | 弧度 | 1 | 装饰机器人和两个 NPC 的朝向（2026-12-22）。脸建在模型的 -Z 面，镜头在 +Z 一侧，所以默认 `Math.PI`（转半圈，脸朝镜头）；改前备份在 `_backup_before_robot_facing/` |
 | `HOLOGRAM_SPOTS` / `FLOAT_ROCK_SPOTS` | `[x, z]` / `[x, y, z, size]` | 4 / 6 | 全息屏 / 浮石 |
 | `CHEST_SPOTS` | `[x, z, reward]` 或 `[x, z, reward, 'hidden']` | 3 | 奖励 10 / 20 / 30 能量；第 2 个是 `'hidden'` 神秘宝箱（见 §7.2.1） |
 | `NPC_SPOTS` | `[x, z, type]` | 2 | `guide`（Robot 岛起点）、`research`（**Research 岛上**，站研究站旁 `[104,-1]`）；对白与 `fact` 在 `NPC_DIALOGUE` |
@@ -618,6 +619,7 @@ spawnModel('tree', { x: 6, z: -4, collide: 1.2, rotationDeg: { y: 45 } });
 | 模型巨大/极小 | 没设 `fitHeight`，或 GLB 内部节点缩放异常 | 设 `fitHeight`，看 `[models] loaded ... size x×y×z` 日志 |
 | 模型陷进地面 / 悬空 | 原点位置 + `anchor` 不匹配 | 站立角色用 `anchor: 'bottom'` |
 | 模型背对前进方向 | 模型朝向 +Z，控制器朝向 -Z | `rotationDeg: { y: 180 }` |
+| 装饰机器人 / NPC 背对镜头 | 新模型的脸建在 -Z 面，但没有转身 | 在工厂函数里加 `rotation.y = ROBOT_FACING` |
 | 走路时模型抖/飘 | 假弹跳未关闭 | 确认 `playerModelReady` 为 true |
 | 两个角色动作同步 | 骨骼模型被共享 | `unique: true` |
 | 提示只弹第一条 | 两个 timer 共用了变量 | 保持 `objectiveFadeTimer` / `objectiveQueueTimer` 分离 |

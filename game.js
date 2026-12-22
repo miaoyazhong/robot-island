@@ -127,6 +127,11 @@ const CRYSTAL_SPOTS = [
   [13, -1, 0.9], [-14, -1, 1.0], [3, -14, 0.8], [-9, 13, 1.1]
 ];
 
+// Which way the decorative robots and the two talking robots look, in
+// radians. Their faces are modelled on the -Z side, but the camera sits on
+// the +Z side, so half a turn (Math.PI) makes them face the player's view.
+const ROBOT_FACING = Math.PI;
+
 // Robots are [x, z]. Their heads turn slowly, eyes blink, antennae spin.
 const ROBOT_SPOTS = [
   [-6, -7], [7, -10], [4, 8], [-8, 11], [-3, 1], [10, -1]
@@ -1020,6 +1025,7 @@ function makeRobot(x, z) {
   }
 
   robot.position.set(x, 0, z);
+  robot.rotation.y = ROBOT_FACING;   // face the camera, not away from it
   robot.userData.head = head;
   robot.userData.eyes = eyes;
   return robot;
@@ -1401,19 +1407,20 @@ function createRobotNPC(x, z, type) {
         new THREE.BoxGeometry(0.34, 0.12, 0.4),
         material(COLORS.metalDark)
       );
-      foot.position.set(side * 0.26, CONFIG.groundHeight + 0.06, 0.06);
+      foot.position.set(side * 0.26, CONFIG.groundHeight + 0.06, -0.06);
       npc.add(foot);
 
       const footGlow = new THREE.Mesh(
         new THREE.BoxGeometry(0.26, 0.04, 0.06),
         glowMaterial(COLORS.accent, 1.0)
       );
-      footGlow.position.set(side * 0.26, CONFIG.groundHeight + 0.06, 0.28);
+      footGlow.position.set(side * 0.26, CONFIG.groundHeight + 0.06, -0.28);
       npc.add(footGlow);
     }
   }
 
   npc.position.set(x, 0, z);
+  npc.rotation.y = ROBOT_FACING;     // face the camera, not away from it
   // Remember the type so animateWorld can give each NPC a little idle bob.
   npc.userData.npcType = type;
   // The idle bob is npc.position.y = baseY + sin(...) * 0.12, so baseY is the
